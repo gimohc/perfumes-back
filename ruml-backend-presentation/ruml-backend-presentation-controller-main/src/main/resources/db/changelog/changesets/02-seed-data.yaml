@@ -1,0 +1,80 @@
+databaseChangeLog:
+  - changeSet:
+      id: 02-seed-data
+      author: antigravity
+      changes:
+        - insert:
+            tableName: auths
+            columns:
+              - column:
+                  name: id
+                  value: "admin-uuid-0001"
+              - column:
+                  name: email
+                  value: "admin@rumlparfum.jo"
+              - column:
+                  name: password_hash
+                  value: "$2a$10$wWv/pG9oT8oQZ8p.w.J2r.3Z/1yQGqL9XvK1lX/wY2r7D8l.yQGqL" # "admin123" hashed
+              - column:
+                  name: role
+                  value: "ADMIN"
+
+        - insert:
+            tableName: stores
+            columns:
+              - column:
+                  name: id
+                  value: "store-uuid-0001"
+              - column:
+                  name: currency
+                  value: "JOD"
+              - column:
+                  name: minimum_order_quantity
+                  valueNumeric: 1
+              - column:
+                  name: free_shipping_threshold
+                  valueNumeric: 150.00
+              - column:
+                  name: contact_email
+                  value: "concierge@rumlparfum.jo"
+              - column:
+                  name: contact_phone
+                  value: "+962 79 881 2233"
+
+        - insert:
+            tableName: perfumes
+            columns:
+              - column:
+                  name: id
+                  value: "perfume-uuid-0001"
+              - column:
+                  name: name
+                  value: "Royal Amman Oud & Amber"
+              - column:
+                  name: scent_profile
+                  value: "Oud, Amber, Rose"
+              - column:
+                  name: price
+                  valueNumeric: 95.00
+              - column:
+                  name: stock
+                  valueNumeric: 100
+
+        - insert:
+            tableName: perfumes
+            columns:
+              - column:
+                  name: id
+                  value: "perfume-uuid-0002"
+              - column:
+                  name: name
+                  value: "Nour El Shams"
+              - column:
+                  name: scent_profile
+                  value: "Bergamot, Saffron, Jasmine"
+              - column:
+                  name: price
+                  valueNumeric: 120.00
+              - column:
+                  name: stock
+                  valueNumeric: 50
