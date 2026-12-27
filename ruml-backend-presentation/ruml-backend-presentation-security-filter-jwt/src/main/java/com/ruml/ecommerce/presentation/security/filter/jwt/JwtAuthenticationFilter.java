@@ -1,6 +1,8 @@
 package com.ruml.ecommerce.presentation.security.filter.jwt;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.FilterChain;
@@ -13,6 +15,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 import javax.crypto.SecretKey;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
@@ -24,6 +28,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
+    public static final String AUTH_COOKIE_NAME = "ruml_auth_token";
+    private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
     private static final int MIN_SECRET_BYTES = 32;
 
     private final SecretKey secretKey;
@@ -69,10 +75,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             new UsernamePasswordAuthenticationToken(userId, null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 } else {
+                    log.warn("Rejected JWT token with missing subject");
                     SecurityContextHolder.clearContext();
                 }
-            } catch (Exception e) {
-                // Token is invalid, expired, or issuer mismatch
+            } catch (ExpiredJwtException e) {
+                log.debug("Rejected expired JWT token");
+                SecurityContextHolder.clearContext();
+            } catch (JwtException | IllegalArgumentException e) {
+                log.warn("Rejected invalid JWT token: {}", e.getClass().getSimpleName());
                 SecurityContextHolder.clearContext();
             }
         }
@@ -85,7 +95,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (role == null || role.isBlank()) {
             return Collections.emptyList();
         }
-        String authority = role.startsWith("ROLE_") ? role : "ROLE_" + role;
+        String normalized = role.trim();
+        String authority = normalized.startsWith("ROLE_") ? normalized : "ROLE_" + normalized;
         return List.of(new SimpleGrantedAuthority(authority));
     }
 
@@ -93,7 +104,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         // Check cookies first
         if (request.getCookies() != null) {
             for (Cookie cookie : request.getCookies()) {
-                if ("ruml_auth_token".equals(cookie.getName())) {
+                if (AUTH_COOKIE_NAME.equals(cookie.getName())
+                        && cookie.getValue() != null
+                        && !cookie.getValue().isBlank()) {
                     return cookie.getValue();
                 }
             }
@@ -101,7 +114,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         // Fallback to header
         String bearerToken = request.getHeader("Authorization");
         if (bearerToken != null && bearerToken.startsWith("Bearer ")) {
-            return bearerToken.substring(7);
+            String candidate = bearerToken.substring(7).trim();
+            if (!candidate.isBlank()) {
+                return candidate;
+            }
         }
         return null;
     }
