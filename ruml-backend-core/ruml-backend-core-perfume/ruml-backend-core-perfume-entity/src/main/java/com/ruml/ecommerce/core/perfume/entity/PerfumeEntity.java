@@ -74,5 +74,8 @@ public class PerfumeEntity implements Entity<PerfumeId> {
     // Getters for internal/repository use
     public String getName() { return name; }
     public BigDecimal getPrice() { return price; }
+    public ScentProfile getScentProfile() { return scentProfile; }
+    public BottleVolume getVolume() { return volume; }
+    public Concentration getConcentration() { return concentration; }
     public int getStockQuantity() { return stockQuantity; }
 }

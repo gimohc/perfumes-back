@@ -20,5 +20,10 @@
             <artifactId>ruml-backend-core-store-dao</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-store-port</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 </project>
