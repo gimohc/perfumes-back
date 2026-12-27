@@ -16,6 +16,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,6 +28,7 @@ import java.util.List;
 public class OrderEntity implements Entity<OrderId> {
 
     public static final Duration RESERVATION_TTL = Duration.ofMinutes(30);
+    public static final String DEFAULT_CURRENCY = "JOD";
     
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
@@ -43,14 +45,50 @@ public class OrderEntity implements Entity<OrderId> {
     @JoinColumn(name = "order_id", nullable = false)
     private List<OrderItem> items = new ArrayList<>();
 
+    @Column(name = "currency", nullable = false, length = 10)
+    private String currency = DEFAULT_CURRENCY;
+
     @Column(name = "subtotal", nullable = false, precision = 19, scale = 2)
     private BigDecimal subtotal;
+
+    @Column(name = "discount_amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal discountAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+    @Column(name = "shipping_fee", nullable = false, precision = 19, scale = 2)
+    private BigDecimal shippingFee = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
     @Column(name = "tax", nullable = false, precision = 19, scale = 2)
     private BigDecimal tax;
 
     @Column(name = "total", nullable = false, precision = 19, scale = 2)
     private BigDecimal total;
+
+    @Column(name = "country", length = 64)
+    private String country;
+
+    @Column(name = "governorate", length = 100)
+    private String governorate;
+
+    @Column(name = "city", length = 100)
+    private String city;
+
+    @Column(name = "street_address", length = 500)
+    private String streetAddress;
+
+    @Column(name = "customer_name", length = 255)
+    private String customerName;
+
+    @Column(name = "customer_email", length = 255)
+    private String customerEmail;
+
+    @Column(name = "customer_phone", length = 50)
+    private String customerPhone;
+
+    @Column(name = "carrier", length = 100)
+    private String carrier;
+
+    @Column(name = "tracking_number", length = 128)
+    private String trackingNumber;
 
     @Column(name = "reserved_until")
     private Instant reservedUntil;
@@ -70,6 +108,26 @@ public class OrderEntity implements Entity<OrderId> {
     }
 
     public OrderEntity(OrderId id, String customerId, List<OrderItem> items, BigDecimal taxRate) {
+        this(id, customerId, items, DEFAULT_CURRENCY, BigDecimal.ZERO, BigDecimal.ZERO,
+                taxRate, false, null, null, null, null, null, null, null);
+    }
+
+    public OrderEntity(
+            OrderId id,
+            String customerId,
+            List<OrderItem> items,
+            String currency,
+            BigDecimal discountAmount,
+            BigDecimal shippingFee,
+            BigDecimal taxRate,
+            boolean taxInclusive,
+            String country,
+            String governorate,
+            String city,
+            String streetAddress,
+            String customerName,
+            String customerEmail,
+            String customerPhone) {
         if (id == null) {
             throw new IllegalArgumentException("Order ID must not be null");
         }
@@ -82,16 +140,64 @@ public class OrderEntity implements Entity<OrderId> {
         if (taxRate == null || taxRate.compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("Tax rate must not be null or negative");
         }
+        if (discountAmount != null && discountAmount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Discount amount must not be negative");
+        }
+        if (shippingFee != null && shippingFee.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Shipping fee must not be negative");
+        }
         this.id = id;
         this.customerId = customerId;
         this.status = OrderStatus.PENDING_PAYMENT;
         this.reservedUntil = Instant.now().plus(RESERVATION_TTL);
         this.items = new ArrayList<>(items);
-        this.subtotal = this.items.stream()
+        this.currency = (currency == null || currency.isBlank()) ? DEFAULT_CURRENCY : currency.trim().toUpperCase();
+        this.subtotal = roundMoney(this.items.stream()
                 .map(OrderItem::getTotalPrice)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        this.tax = this.subtotal.multiply(taxRate);
-        this.total = this.subtotal.add(this.tax);
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+        this.discountAmount = roundMoney(discountAmount != null ? discountAmount : BigDecimal.ZERO);
+        this.shippingFee = roundMoney(shippingFee != null ? shippingFee : BigDecimal.ZERO);
+        BigDecimal taxableBase = this.subtotal.subtract(this.discountAmount).max(BigDecimal.ZERO);
+        this.tax = calculateTax(taxableBase, taxRate, taxInclusive);
+        this.total = taxInclusive
+                ? roundMoney(taxableBase.add(this.shippingFee))
+                : roundMoney(taxableBase.add(this.tax).add(this.shippingFee));
+        this.country = normalize(country);
+        this.governorate = normalize(governorate);
+        this.city = normalize(city);
+        this.streetAddress = normalize(streetAddress);
+        this.customerName = normalize(customerName);
+        this.customerEmail = normalize(customerEmail);
+        this.customerPhone = normalize(customerPhone);
+    }
+
+    /**
+     * Computes VAT/tax rounded to 2 decimal places using {@link RoundingMode#HALF_UP}.
+     * Exclusive mode (default for Jordan 16% VAT): tax = base * taxRate.
+     * Inclusive mode: tax = base - base / (1 + taxRate).
+     */
+    public static BigDecimal calculateTax(BigDecimal taxableBase, BigDecimal taxRate, boolean taxInclusive) {
+        if (taxableBase == null || taxableBase.compareTo(BigDecimal.ZERO) <= 0
+                || taxRate == null || taxRate.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        if (taxInclusive) {
+            BigDecimal divisor = BigDecimal.ONE.add(taxRate);
+            BigDecimal net = taxableBase.divide(divisor, 10, RoundingMode.HALF_UP);
+            return roundMoney(taxableBase.subtract(net));
+        }
+        return roundMoney(taxableBase.multiply(taxRate));
+    }
+
+    public static BigDecimal roundMoney(BigDecimal value) {
+        if (value == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static String normalize(String s) {
+        return (s == null || s.isBlank()) ? null : s.trim();
     }
 
     @Override
@@ -115,8 +221,61 @@ public class OrderEntity implements Entity<OrderId> {
         return subtotal;
     }
 
+    public String getCurrency() {
+        return currency != null ? currency : DEFAULT_CURRENCY;
+    }
+
+    public BigDecimal getDiscountAmount() {
+        return discountAmount != null ? discountAmount : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    public BigDecimal getShippingFee() {
+        return shippingFee != null ? shippingFee : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+    }
+
     public BigDecimal getTax() {
         return tax;
+    }
+
+    public String getCountry() {
+        return country;
+    }
+
+    public String getGovernorate() {
+        return governorate;
+    }
+
+    public String getCity() {
+        return city;
+    }
+
+    public String getStreetAddress() {
+        return streetAddress;
+    }
+
+    public String getCustomerName() {
+        return customerName;
+    }
+
+    public String getCustomerEmail() {
+        return customerEmail;
+    }
+
+    public String getCustomerPhone() {
+        return customerPhone;
+    }
+
+    public String getCarrier() {
+        return carrier;
+    }
+
+    public String getTrackingNumber() {
+        return trackingNumber;
+    }
+
+    public void setTrackingInfo(String carrier, String trackingNumber) {
+        this.carrier = normalize(carrier);
+        this.trackingNumber = normalize(trackingNumber);
     }
 
     @PrePersist

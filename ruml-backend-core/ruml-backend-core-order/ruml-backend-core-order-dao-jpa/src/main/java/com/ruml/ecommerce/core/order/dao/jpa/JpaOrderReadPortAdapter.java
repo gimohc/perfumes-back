@@ -41,7 +41,19 @@ public class JpaOrderReadPortAdapter implements OrderReadPort {
                 entity.getItems(),
                 entity.getSubtotal(),
                 entity.getTax(),
-                entity.getTotal()
+                entity.getTotal(),
+                entity.getCurrency(),
+                entity.getDiscountAmount(),
+                entity.getShippingFee(),
+                entity.getCountry(),
+                entity.getGovernorate(),
+                entity.getCity(),
+                entity.getStreetAddress(),
+                entity.getCustomerName(),
+                entity.getCustomerEmail(),
+                entity.getCustomerPhone(),
+                entity.getCarrier(),
+                entity.getTrackingNumber()
         );
     }
 }

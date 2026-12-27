@@ -42,6 +42,11 @@ public class DefaultUpdateStoreSettingsUseCase implements UpdateStoreSettingsUse
             request.b2bMoq(),
             request.freshenerPrices()
         );
+        store.updatePricingSettings(
+            request.taxRate(),
+            request.taxInclusive(),
+            request.usdExchangeRate()
+        );
         
         StoreEntity saved = storePort.save(store);
         StoreReadModel readModel = new StoreReadModel(
@@ -61,7 +66,10 @@ public class DefaultUpdateStoreSettingsUseCase implements UpdateStoreSettingsUse
             saved.getCliqBankAr(),
             saved.getCarFreshenerMoq(),
             saved.getB2bMoq(),
-            saved.getFreshenerPrices()
+            saved.getFreshenerPrices(),
+            saved.getTaxRate(),
+            saved.isTaxInclusive(),
+            saved.getUsdExchangeRate()
         );
         
         return new UpdateStoreSettingsResponse(readModel);

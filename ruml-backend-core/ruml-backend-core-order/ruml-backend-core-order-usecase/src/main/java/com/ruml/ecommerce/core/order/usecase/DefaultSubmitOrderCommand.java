@@ -9,6 +9,8 @@ import com.ruml.ecommerce.core.order.entity.readmodel.OrderReadModel;
 import com.ruml.ecommerce.core.order.factory.request.SubmitOrderRequest;
 import com.ruml.ecommerce.core.order.factory.request.SubmitOrderRequest.CartItemRequest;
 import com.ruml.ecommerce.core.order.factory.request.SubmitOrderRequest.CustomizationRequest;
+import com.ruml.ecommerce.core.order.factory.response.CheckoutQuoteResponse;
+import com.ruml.ecommerce.core.order.factory.response.CheckoutQuoteResponse.QuotedLineItem;
 import com.ruml.ecommerce.core.order.factory.response.OrderResponse;
 import com.ruml.ecommerce.core.order.identity.OrderId;
 import com.ruml.ecommerce.core.order.port.OrderCatalogPort;
@@ -16,6 +18,8 @@ import com.ruml.ecommerce.core.order.port.OrderCatalogPort.CarFreshenerSnapshot;
 import com.ruml.ecommerce.core.order.port.OrderCatalogPort.OfferItemSnapshot;
 import com.ruml.ecommerce.core.order.port.OrderCatalogPort.OfferSnapshot;
 import com.ruml.ecommerce.core.order.port.OrderPort;
+import com.ruml.ecommerce.core.order.usecase.PricingCalculationService.ItemKind;
+import com.ruml.ecommerce.core.order.usecase.PricingCalculationService.ResolvedLine;
 import com.ruml.ecommerce.core.perfume.entity.PerfumeEntity;
 import com.ruml.ecommerce.core.perfume.entity.ProductVariantEntity;
 import com.ruml.ecommerce.core.perfume.identity.PerfumeId;
@@ -25,7 +29,6 @@ import com.ruml.ecommerce.core.shared.exception.DomainException;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -42,13 +45,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
 
     public static final String GUEST_PREFIX = "guest:";
-    private static final BigDecimal TAX_RATE = BigDecimal.valueOf(0.15);
 
     private final OrderPort orderPort;
     private final PerfumePort perfumePort;
     private final ProductVariantPort variantPort;
     private final OrderCatalogPort catalogPort;
     private final InventoryService inventoryService;
+    private final PricingCalculationService pricingService;
 
     public DefaultSubmitOrderCommand(
             OrderPort orderPort,
@@ -56,11 +59,23 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
             ProductVariantPort variantPort,
             OrderCatalogPort catalogPort,
             InventoryService inventoryService) {
+        this(orderPort, perfumePort, variantPort, catalogPort, inventoryService,
+                new PricingCalculationService(perfumePort, variantPort, catalogPort));
+    }
+
+    public DefaultSubmitOrderCommand(
+            OrderPort orderPort,
+            PerfumePort perfumePort,
+            ProductVariantPort variantPort,
+            OrderCatalogPort catalogPort,
+            InventoryService inventoryService,
+            PricingCalculationService pricingService) {
         this.orderPort = orderPort;
         this.perfumePort = perfumePort;
         this.variantPort = variantPort;
         this.catalogPort = catalogPort;
         this.inventoryService = inventoryService;
+        this.pricingService = pricingService;
     }
 
     @Override
@@ -114,15 +129,41 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
                 : variantPort.findAllByIdInForUpdate(new ArrayList<>(variantIdsToLock)).stream()
                         .collect(Collectors.toMap(ProductVariantEntity::getId, Function.identity()));
 
-        List<OrderItem> items = new ArrayList<>();
+        List<ResolvedLine> resolvedLines = new ArrayList<>();
+        List<OrderItemCustomization> customizations = new ArrayList<>();
         List<ReservationItem> reservations = new ArrayList<>();
         for (int i = 0; i < input.items().size(); i++) {
-            items.add(resolveOrderItem(
+            ResolvedOrderLine resolved = resolveOrderItem(
                     input.items().get(i),
                     lockedVariants,
                     offerCache,
                     matchedVariantIdByIndex.get(i),
-                    reservations));
+                    reservations);
+            resolvedLines.add(resolved.line());
+            customizations.add(resolved.customization());
+        }
+
+        // Single authoritative pricing path shared with POST /api/checkout/quote.
+        CheckoutQuoteResponse quote = pricingService.calculateFromResolvedLines(
+                resolvedLines,
+                input.country(),
+                input.governorate(),
+                input.promoCode(),
+                input.displayCurrency());
+
+        List<OrderItem> items = new ArrayList<>(resolvedLines.size());
+        for (int i = 0; i < resolvedLines.size(); i++) {
+            ResolvedLine line = resolvedLines.get(i);
+            QuotedLineItem quoted = quote.items().get(i);
+            items.add(new OrderItem(
+                    line.perfumeId(),
+                    line.variantId(),
+                    line.carFreshenerId(),
+                    line.offerId(),
+                    line.sku(),
+                    line.quantity(),
+                    quoted.unitPrice(),
+                    customizations.get(i)));
         }
 
         String customerId = resolveCustomerId();
@@ -131,7 +172,18 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
                 new OrderId(UUID.randomUUID().toString()),
                 customerId,
                 items,
-                TAX_RATE
+                quote.currency(),
+                quote.discountAmount(),
+                quote.shippingFee(),
+                quote.taxRate(),
+                quote.taxInclusive(),
+                input.country(),
+                input.governorate(),
+                input.city(),
+                input.streetAddress(),
+                input.customerName(),
+                input.customerEmail(),
+                input.customerPhone()
         );
 
         // Flush order row first inside the same transaction so inventory_movements FK references it.
@@ -152,12 +204,26 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
                 order.getItems(),
                 order.getSubtotal(),
                 order.getTax(),
-                order.getTotal()
+                order.getTotal(),
+                order.getCurrency(),
+                order.getDiscountAmount(),
+                order.getShippingFee(),
+                order.getCountry(),
+                order.getGovernorate(),
+                order.getCity(),
+                order.getStreetAddress(),
+                order.getCustomerName(),
+                order.getCustomerEmail(),
+                order.getCustomerPhone(),
+                order.getCarrier(),
+                order.getTrackingNumber()
         );
         return new OrderResponse(readModel);
     }
 
-    private OrderItem resolveOrderItem(
+    private record ResolvedOrderLine(ResolvedLine line, OrderItemCustomization customization) {}
+
+    private ResolvedOrderLine resolveOrderItem(
             CartItemRequest req,
             Map<String, ProductVariantEntity> lockedVariants,
             Map<String, OfferSnapshot> offerCache,
@@ -174,17 +240,18 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
             if (customization == null) {
                 customization = new OrderItemCustomization(null, null, null, null, null, variant.getBottleId());
             }
-            OrderItem item = new OrderItem(
-                    variant.getPerfumeId(),
-                    variant.getId(),
-                    null,
-                    null,
-                    variant.getSku(),
-                    req.quantity(),
-                    variant.getPriceJod(),
-                    customization);
             reservations.add(new ReservationItem(variant.getId(), req.quantity(), 1));
-            return item;
+            return new ResolvedOrderLine(
+                    new ResolvedLine(
+                            variant.getPerfumeId(),
+                            variant.getId(),
+                            null,
+                            null,
+                            variant.getSku(),
+                            req.quantity(),
+                            variant.getPriceJod(),
+                            ItemKind.VARIANT),
+                    customization);
         }
 
         if (hasText(req.carFreshenerId())) {
@@ -198,14 +265,16 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
                         "Minimum order quantity for car freshener " + cf.id() + " is " + cf.moq());
             }
             assertAvailableStock(cf.stockQuantity(), req.quantity(), cf.id());
-            return new OrderItem(
-                    null,
-                    null,
-                    cf.id(),
-                    null,
-                    "CF-" + cf.id(),
-                    req.quantity(),
-                    cf.price(),
+            return new ResolvedOrderLine(
+                    new ResolvedLine(
+                            null,
+                            null,
+                            cf.id(),
+                            null,
+                            "CF-" + cf.id(),
+                            req.quantity(),
+                            cf.price(),
+                            ItemKind.CAR_FRESHENER),
                     customization);
         }
 
@@ -218,15 +287,6 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
                         .orElseThrow(() -> new DomainException(
                                 "OFFER_NOT_FOUND", "Offer not found: " + req.offerId()));
             }
-            OrderItem item = new OrderItem(
-                    null,
-                    null,
-                    null,
-                    offer.id(),
-                    "OFFER-" + offer.id(),
-                    req.quantity(),
-                    offer.price(),
-                    customization);
             if (offer.items() != null) {
                 for (OfferItemSnapshot offerItem : offer.items()) {
                     ProductVariantEntity variant = Optional.ofNullable(lockedVariants.get(offerItem.variantId()))
@@ -237,7 +297,17 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
                     reservations.add(new ReservationItem(variant.getId(), required, 1));
                 }
             }
-            return item;
+            return new ResolvedOrderLine(
+                    new ResolvedLine(
+                            null,
+                            null,
+                            null,
+                            offer.id(),
+                            "OFFER-" + offer.id(),
+                            req.quantity(),
+                            offer.price(),
+                            ItemKind.OFFER),
+                    customization);
         }
 
         if (hasText(req.perfumeId())) {
@@ -247,31 +317,34 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
                         .filter(ProductVariantEntity::isActive)
                         .orElseThrow(() -> new DomainException(
                                 "VARIANT_NOT_FOUND", "Variant not found: " + matchedVariantId));
-                OrderItem item = new OrderItem(
-                        variant.getPerfumeId(),
-                        variant.getId(),
-                        null,
-                        null,
-                        variant.getSku(),
-                        req.quantity(),
-                        variant.getPriceJod(),
-                        customization);
                 reservations.add(new ReservationItem(variant.getId(), req.quantity(), 1));
-                return item;
+                return new ResolvedOrderLine(
+                        new ResolvedLine(
+                                variant.getPerfumeId(),
+                                variant.getId(),
+                                null,
+                                null,
+                                variant.getSku(),
+                                req.quantity(),
+                                variant.getPriceJod(),
+                                ItemKind.VARIANT),
+                        customization);
             }
 
             PerfumeEntity perfume = perfumePort.findById(new PerfumeId(perfumeIdStr))
                     .orElseThrow(() -> new DomainException(
                             "PERFUME_NOT_FOUND", "Perfume not found: " + perfumeIdStr));
             assertAvailableStock(perfume.getStockQuantity(), req.quantity(), perfume.getId().value());
-            return new OrderItem(
-                    perfume.getId().value(),
-                    null,
-                    null,
-                    null,
-                    null,
-                    req.quantity(),
-                    perfume.getPrice(),
+            return new ResolvedOrderLine(
+                    new ResolvedLine(
+                            perfume.getId().value(),
+                            null,
+                            null,
+                            null,
+                            null,
+                            req.quantity(),
+                            perfume.getPrice(),
+                            ItemKind.PERFUME),
                     customization);
         }
 

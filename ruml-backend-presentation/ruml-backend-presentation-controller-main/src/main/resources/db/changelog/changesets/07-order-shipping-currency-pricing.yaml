@@ -1,0 +1,102 @@
+databaseChangeLog:
+  - changeSet:
+      id: 07-add-orders-pricing-and-shipping
+      author: antigravity
+      changes:
+        - addColumn:
+            tableName: orders
+            columns:
+              - column:
+                  name: currency
+                  type: varchar(10)
+                  defaultValue: "JOD"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: discount_amount
+                  type: decimal(19, 2)
+                  defaultValueNumeric: 0.00
+                  constraints:
+                    nullable: false
+              - column:
+                  name: shipping_fee
+                  type: decimal(19, 2)
+                  defaultValueNumeric: 0.00
+                  constraints:
+                    nullable: false
+              - column:
+                  name: country
+                  type: varchar(64)
+              - column:
+                  name: governorate
+                  type: varchar(100)
+              - column:
+                  name: city
+                  type: varchar(100)
+              - column:
+                  name: street_address
+                  type: varchar(500)
+              - column:
+                  name: customer_name
+                  type: varchar(255)
+              - column:
+                  name: customer_email
+                  type: varchar(255)
+              - column:
+                  name: customer_phone
+                  type: varchar(50)
+              - column:
+                  name: carrier
+                  type: varchar(100)
+              - column:
+                  name: tracking_number
+                  type: varchar(128)
+        - sql:
+            sql: >
+              ALTER TABLE orders
+                ADD CONSTRAINT chk_orders_discount_amount_non_negative CHECK (discount_amount >= 0),
+                ADD CONSTRAINT chk_orders_shipping_fee_non_negative CHECK (shipping_fee >= 0);
+
+  - changeSet:
+      id: 07-add-stores-tax-and-fx
+      author: antigravity
+      changes:
+        - addColumn:
+            tableName: stores
+            columns:
+              - column:
+                  name: tax_rate
+                  type: decimal(5, 4)
+                  defaultValueNumeric: 0.1600
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tax_inclusive
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: usd_exchange_rate
+                  type: decimal(10, 4)
+                  defaultValueNumeric: 1.4100
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              ALTER TABLE stores
+                ADD CONSTRAINT chk_stores_tax_rate_range CHECK (tax_rate >= 0 AND tax_rate <= 1),
+                ADD CONSTRAINT chk_stores_usd_exchange_rate_positive CHECK (usd_exchange_rate > 0);
+
+  - changeSet:
+      id: 07-seed-multi-region-delivery-fees
+      author: antigravity
+      changes:
+        - sql:
+            sql: |
+              UPDATE stores
+              SET tax_rate = 0.1600,
+                  tax_inclusive = false,
+                  usd_exchange_rate = 1.4100,
+                  delivery_fees = '{"jordan": {"Amman": {"fee": 3.00, "freeThreshold": 150.00}, "Irbid": {"fee": 4.00, "freeThreshold": 150.00}, "Zarqa": {"fee": 3.50, "freeThreshold": 150.00}, "Aqaba": {"fee": 5.00, "freeThreshold": 150.00}, "default": {"fee": 4.00, "freeThreshold": 150.00}}, "SA": {"fee": 12.00, "freeThreshold": 200.00}, "AE": {"fee": 12.00, "freeThreshold": 200.00}, "QA": {"fee": 12.00, "freeThreshold": 200.00}, "US": {"fee": 25.00, "freeThreshold": 300.00}, "OTHER": {"fee": 20.00, "freeThreshold": 250.00}, "international": {"fee": 20.00, "freeThreshold": 250.00}}'::jsonb
+              WHERE id = 'store-uuid-0001';

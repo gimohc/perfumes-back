@@ -11,3 +11,5 @@ databaseChangeLog:
       file: db/changelog/changesets/05-variants-and-customizations.yaml
   - include:
       file: db/changelog/changesets/06-inventory-ledger.yaml
+  - include:
+      file: db/changelog/changesets/07-order-shipping-currency-pricing.yaml

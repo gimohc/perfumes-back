@@ -62,7 +62,10 @@ public class StoreController {
                 request.cliqBankAr(),
                 request.carFreshenerMoq(),
                 request.b2bMoq(),
-                request.freshenerPrices()
+                request.freshenerPrices(),
+                request.taxRate(),
+                request.taxInclusive(),
+                request.usdExchangeRate()
         );
         UpdateStoreSettingsResponse response = updateStoreSettingsUseCase.execute(sanitizedRequest);
         return ResponseEntity.ok(response);

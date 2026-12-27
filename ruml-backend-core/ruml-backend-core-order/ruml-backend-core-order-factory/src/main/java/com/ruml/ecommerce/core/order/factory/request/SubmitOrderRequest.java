@@ -1,6 +1,7 @@
 package com.ruml.ecommerce.core.order.factory.request;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
@@ -15,8 +16,41 @@ public record SubmitOrderRequest(
         @NotEmpty(message = "Order items must not be empty")
         @Size(max = 100, message = "Order must not exceed 100 items")
         @Valid
-        List<CartItemRequest> items
+        List<CartItemRequest> items,
+
+        @Size(max = 64, message = "Country must not exceed 64 characters")
+        String country,
+
+        @Size(max = 100, message = "Governorate must not exceed 100 characters")
+        String governorate,
+
+        @Size(max = 100, message = "City must not exceed 100 characters")
+        String city,
+
+        @Size(max = 500, message = "Street address must not exceed 500 characters")
+        String streetAddress,
+
+        @Size(max = 255, message = "Customer name must not exceed 255 characters")
+        String customerName,
+
+        @Email(message = "Customer email must be valid")
+        @Size(max = 255, message = "Customer email must not exceed 255 characters")
+        String customerEmail,
+
+        @Size(max = 50, message = "Customer phone must not exceed 50 characters")
+        String customerPhone,
+
+        @Size(max = 64, message = "Promo code must not exceed 64 characters")
+        String promoCode,
+
+        @Size(max = 10, message = "Display currency must not exceed 10 characters")
+        String displayCurrency
 ) {
+    /** Backwards-compatible constructor for legacy order requests. */
+    public SubmitOrderRequest(String customerId, List<CartItemRequest> items) {
+        this(customerId, items, null, null, null, null, null, null, null, null, null);
+    }
+
     public record CartItemRequest(
             @Size(max = 128, message = "Perfume ID must not exceed 128 characters")
             String perfumeId,

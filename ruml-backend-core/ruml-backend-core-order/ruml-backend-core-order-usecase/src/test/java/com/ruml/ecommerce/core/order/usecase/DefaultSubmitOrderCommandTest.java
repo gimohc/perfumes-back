@@ -96,7 +96,9 @@ class DefaultSubmitOrderCommandTest {
         assertNotNull(saved.getReservedUntil());
         assertEquals(0, new BigDecimal("95.00").compareTo(saved.getItems().get(0).getUnitPrice()));
         assertEquals(0, new BigDecimal("190.00").compareTo(saved.getSubtotal()));
-        assertEquals(0, new BigDecimal("218.50").compareTo(saved.getTotal()));
+        assertEquals(0, new BigDecimal("0.00").compareTo(saved.getShippingFee()));
+        assertEquals(0, new BigDecimal("30.40").compareTo(saved.getTax()));
+        assertEquals(0, new BigDecimal("220.40").compareTo(saved.getTotal()));
         verifyNoInteractions(inventoryService);
     }
 
@@ -159,6 +161,9 @@ class DefaultSubmitOrderCommandTest {
         OrderItem item = response.order().items().get(0);
         assertEquals("cf_1", item.getCarFreshenerId());
         assertEquals("CF-cf_1", item.getSku());
+        // 10+ car freshener volume tier applies 10% off 15.00 -> 13.50
+        assertEquals(0, new BigDecimal("13.50").compareTo(item.getUnitPrice()));
+        assertEquals(0, new BigDecimal("135.00").compareTo(item.getTotalPrice()));
         assertEquals("top-center", item.getCustomization().getHolePosition());
         assertEquals("https://cdn.ruml.jo/front.png", item.getCustomization().getFrontImageUrl());
     }
@@ -231,5 +236,57 @@ class DefaultSubmitOrderCommandTest {
         assertThrows(IllegalArgumentException.class,
                 () -> command().execute(new SubmitOrderRequest("c-1", List.of(new CartItemRequest("perfume-uuid-0001", -1)))));
         verifyNoInteractions(orderPort);
+    }
+
+    @Test
+    void persistedOrderTotalsMatchQuoteTotalsIdentically() {
+        PerfumeId perfumeId = new PerfumeId("perfume-uuid-0001");
+        PerfumeEntity perfume = new PerfumeEntity(
+                perfumeId, "Royal Oud", new BigDecimal("65.00"), null, null, null, 100);
+        when(perfumePort.findById(perfumeId)).thenReturn(Optional.of(perfume));
+
+        var storePricing = new OrderCatalogPort.StorePricingSnapshot(
+                "JOD",
+                new BigDecimal("150.00"),
+                java.util.Map.of(
+                        "jordan", java.util.Map.of(
+                                "Amman", java.util.Map.of("fee", 3.00, "freeThreshold", 150.00),
+                                "Irbid", java.util.Map.of("fee", 4.00, "freeThreshold", 150.00)),
+                        "US", java.util.Map.of("fee", 25.00, "freeThreshold", 300.00)),
+                new BigDecimal("0.1600"),
+                false,
+                new BigDecimal("1.4100"));
+        when(catalogPort.findDefaultStorePricing()).thenReturn(Optional.of(storePricing));
+
+        PricingCalculationService pricingService = new PricingCalculationService(perfumePort, variantPort, catalogPort);
+        List<CartItemRequest> items = List.of(new CartItemRequest("perfume-uuid-0001", 2));
+
+        var quote = pricingService.calculateQuote(items, "US", null, null, "USD");
+        SubmitOrderRequest request = new SubmitOrderRequest(
+                "cust-1", items, "US", null, "New York", "5th Ave",
+                "Sara", "sara@example.com", "+15551234567", null, "USD");
+
+        OrderResponse response = new DefaultSubmitOrderCommand(
+                orderPort, perfumePort, variantPort, catalogPort, inventoryService, pricingService)
+                .execute(request);
+
+        ArgumentCaptor<OrderEntity> captor = ArgumentCaptor.forClass(OrderEntity.class);
+        verify(orderPort).saveAndFlush(captor.capture());
+        OrderEntity saved = captor.getValue();
+
+        assertEquals(quote.subtotal(), saved.getSubtotal());
+        assertEquals(quote.discountAmount(), saved.getDiscountAmount());
+        assertEquals(quote.shippingFee(), saved.getShippingFee());
+        assertEquals(quote.tax(), saved.getTax());
+        assertEquals(quote.total(), saved.getTotal());
+        assertEquals("US", saved.getCountry());
+        assertEquals("New York", saved.getCity());
+        assertEquals("Sara", saved.getCustomerName());
+        assertEquals("sara@example.com", saved.getCustomerEmail());
+        assertEquals(0, new BigDecimal("25.00").compareTo(saved.getShippingFee()));
+        assertEquals(0, new BigDecimal("130.00").compareTo(saved.getSubtotal()));
+        assertEquals(0, new BigDecimal("20.80").compareTo(saved.getTax()));
+        assertEquals(0, new BigDecimal("175.80").compareTo(saved.getTotal()));
+        assertEquals(response.order().total(), saved.getTotal());
     }
 }
