@@ -1,0 +1,10 @@
+RUML PARFUM B2B - Quote Request Received
+
+Dear [(${companyName})],
+
+We received your B2B quote request and our wholesale desk will review it shortly.
+Quote ID: [(${quoteId})]
+Requested Line Items: [(${itemCount})]
+
+With warm regards,
+Ruml Parfum B2B Desk

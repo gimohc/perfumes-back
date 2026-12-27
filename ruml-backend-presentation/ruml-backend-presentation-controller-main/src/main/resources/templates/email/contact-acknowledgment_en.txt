@@ -1,0 +1,10 @@
+RUML PARFUM - Message Received
+
+Dear [(${senderName})],
+
+Thank you for contacting Ruml Parfum Concierge. We received your inquiry and will respond shortly.
+Reference ID: [(${messageId})]
+Subject: [(${subject})]
+
+With warm regards,
+Ruml Parfum Concierge

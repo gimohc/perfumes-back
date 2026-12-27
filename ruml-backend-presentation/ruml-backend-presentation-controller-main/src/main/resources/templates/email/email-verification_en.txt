@@ -1,0 +1,12 @@
+RUML PARFUM - Verify Your Email
+
+Dear [(${name})],
+
+Welcome to Ruml Parfum. Verify your email using this link:
+[(${verificationUrl})]
+
+This link expires in [(${expiresHours})] hours.
+If you did not create an account, please ignore this email.
+
+With warm regards,
+Ruml Parfum Concierge

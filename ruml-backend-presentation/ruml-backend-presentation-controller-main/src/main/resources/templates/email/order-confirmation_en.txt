@@ -1,0 +1,28 @@
+RUML PARFUM - Order Confirmation
+
+Dear [(${customerName})],
+
+Thank you for your order! Order ID: [(${orderId})]
+[# th:if="${isCliq}"]
+CliQ Bank Transfer Instructions:
+- CliQ Alias: [(${cliqAlias})]
+- Reference Code: [(${cliqReference})]
+- Amount Due: [(${currency})] [(${total})]
+Please include the reference code in your transfer note.
+[/][# th:if="${isTap}"]
+Payment Receipt (Tap Payments):
+- Status: PAID
+[# th:if="${paymentReference != null}"]- Transaction Reference: [(${paymentReference})]
+[/]- Amount Paid: [(${currency})] [(${total})]
+[/]
+Items:
+[# th:each="item : ${items}"]- [(${item.label})] x[(${item.quantity})] @ [(${item.unitPrice})] = [(${item.totalPrice})]
+[/]
+Subtotal: [(${currency})] [(${subtotal})]
+[# th:if="${hasDiscount}"]Discount: -[(${currency})] [(${discountAmount})]
+[/]Shipping: [(${currency})] [(${shippingFee})]
+VAT (16%): [(${currency})] [(${tax})]
+Total: [(${currency})] [(${total})]
+
+With warm regards,
+Ruml Parfum Concierge

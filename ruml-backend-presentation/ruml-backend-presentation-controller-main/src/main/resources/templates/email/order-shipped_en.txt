@@ -1,0 +1,10 @@
+RUML PARFUM - Order Shipped
+
+Dear [(${customerName})],
+
+Your order [(${orderId})] has been shipped!
+Carrier: [(${carrier})]
+Tracking Number: [(${trackingNumber})]
+
+With warm regards,
+Ruml Parfum Concierge

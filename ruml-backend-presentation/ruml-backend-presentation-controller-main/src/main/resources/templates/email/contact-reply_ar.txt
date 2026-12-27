@@ -1,0 +1,9 @@
+رمل للعطور - رد على استفسارك
+
+مرحباً [(${senderName})],
+[# th:if="${originalSubject != null}"]بخصوص: [(${originalSubject})]
+[/]
+[(${replyBody})]
+
+مع أطيب التحيات،
+فريق رمل للعطور

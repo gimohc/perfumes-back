@@ -5,6 +5,8 @@ import com.ruml.ecommerce.core.inventory.dao.jpa.InventoryRepository;
 import com.ruml.ecommerce.core.inventory.usecase.InventoryService;
 import com.ruml.ecommerce.core.order.dao.jpa.OrderRepository;
 import com.ruml.ecommerce.core.perfume.dao.jpa.PerfumeRepository;
+import com.ruml.ecommerce.core.shared.event.ContactMessageRepliedEvent;
+import com.ruml.ecommerce.core.shared.port.EventPublisherPort;
 import com.ruml.ecommerce.core.support.dao.jpa.SupportRepository;
 import com.ruml.ecommerce.core.support.entity.ContactMessageEntity;
 import com.ruml.ecommerce.core.support.function.EmailSender;
@@ -49,6 +51,9 @@ class AdminControllerEmailReplyTest {
     @Mock
     private EmailSender emailSender;
 
+    @Mock
+    private EventPublisherPort eventPublisher;
+
     @Test
     void replyToMessagePersistsReplyAndDispatchesEmail() {
         ContactMessageEntity message = new ContactMessageEntity(
@@ -70,5 +75,25 @@ class AdminControllerEmailReplyTest {
                 "customer@ruml.jo",
                 "Reply to your Ruml Parfum inquiry",
                 "Your order ships tomorrow.");
+    }
+
+    @Test
+    void replyToMessagePublishesDomainEventWhenEventPublisherConfigured() {
+        ContactMessageEntity message = new ContactMessageEntity(
+                new SupportId("msg-2"), "customer@ruml.jo", "Order help", "Where is my order?", "Lina", null);
+        when(supportRepository.findById(new SupportId("msg-2"))).thenReturn(Optional.of(message));
+        when(supportRepository.save(any(ContactMessageEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AdminController controller = new AdminController(
+                orderRepository, perfumeRepository, inventoryRepository,
+                authRepository, supportRepository, inventoryService, emailSender,
+                null, null, eventPublisher);
+
+        ResponseEntity<MessageReplyDto> response = controller.replyToMessage(
+                "msg-2", new MessageReplyRequest("Arriving tomorrow."));
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        verify(eventPublisher).publish(new ContactMessageRepliedEvent(
+                "msg-2", "customer@ruml.jo", "Lina", "Order help", "Arriving tomorrow.", null));
     }
 }

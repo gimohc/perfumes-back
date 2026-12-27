@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"/><title>تم استلام رسالتك</title></head>
+<body style="margin:0;padding:24px;background:#f7f5f0;font-family:Tahoma,Arial,sans-serif;color:#1f1d1a;direction:rtl;text-align:right;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6dfd1;">
+    <tr><td style="padding:28px 32px;background:#1a1816;color:#d4b47c;text-align:center;font-size:20px;">رمل للعطور | RUML PARFUM</td></tr>
+    <tr><td style="padding:32px;font-size:14px;line-height:1.8;">
+      <h1 style="margin:0 0 12px;font-size:22px;">تم استلام رسالتك</h1>
+      <p>مرحباً <strong th:text="${senderName}">عميلنا العزيز</strong>،</p>
+      <p>شكراً لتواصلك مع خدمة عملاء رمل للعطور. سنرد عليك في أقرب وقت ممكن.</p>
+      <div style="margin:20px 0;padding:16px;background:#faf7f2;border-right:3px solid #d4b47c;">
+        <p style="margin:0 0 6px;">رقم المرجع: <strong th:text="${messageId}">MSG-001</strong></p>
+        <p style="margin:0;">الموضوع: <strong th:text="${subject}">استفسار</strong></p>
+      </div>
+      <p style="margin:24px 0 0;font-size:12px;color:#777;">مع أطيب التحيات،<br/>فريق رمل للعطور</p>
+    </td></tr>
+  </table>
+</body>
+</html>

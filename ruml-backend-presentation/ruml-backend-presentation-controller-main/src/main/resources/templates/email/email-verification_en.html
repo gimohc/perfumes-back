@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"/><title>Verify Your Email</title></head>
+<body style="margin:0;padding:24px;background:#f7f5f0;font-family:Arial,sans-serif;color:#1f1d1a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6dfd1;">
+    <tr><td style="padding:28px 32px;background:#1a1816;color:#d4b47c;text-align:center;letter-spacing:3px;font-family:Georgia,serif;font-size:20px;">RUML PARFUM</td></tr>
+    <tr><td style="padding:32px;font-size:14px;line-height:1.6;">
+      <h1 style="margin:0 0 12px;font-family:Georgia,serif;font-size:22px;">Verify your email address</h1>
+      <p>Dear <strong th:text="${name}">Client</strong>,</p>
+      <p>Welcome to Ruml Parfum. Please confirm your email address by clicking the button below.</p>
+      <p style="margin:24px 0;text-align:center;">
+        <a th:href="${verificationUrl}" style="display:inline-block;padding:12px 28px;background:#1a1816;color:#d4b47c;text-decoration:none;font-weight:bold;">Verify Email</a>
+      </p>
+      <p style="font-size:12px;color:#666;">This link expires in <span th:text="${expiresHours}">24</span> hours. If you did not create an account, you may ignore this message.</p>
+      <p style="font-size:12px;color:#777;word-break:break-all;" th:text="${verificationUrl}">https://rumlparfum.jo/verify-email</p>
+      <p style="margin:24px 0 0;font-size:12px;color:#777;">With warm regards,<br/>Ruml Parfum Concierge</p>
+    </td></tr>
+  </table>
+</body>
+</html>

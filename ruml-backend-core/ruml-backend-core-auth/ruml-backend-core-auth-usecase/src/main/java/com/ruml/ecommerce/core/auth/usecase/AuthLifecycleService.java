@@ -10,7 +10,10 @@ import com.ruml.ecommerce.core.auth.function.PasswordHasher;
 import com.ruml.ecommerce.core.auth.function.TokenGenerator;
 import com.ruml.ecommerce.core.auth.identity.AuthId;
 import com.ruml.ecommerce.core.auth.port.AuthPort;
+import com.ruml.ecommerce.core.shared.event.EmailVerificationRequestedEvent;
+import com.ruml.ecommerce.core.shared.event.PasswordResetRequestedEvent;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import com.ruml.ecommerce.core.shared.port.EventPublisherPort;
 import com.ruml.ecommerce.core.shared.usecase.WelcomePromoIssuer;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
@@ -28,13 +31,16 @@ public class AuthLifecycleService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthLifecycleService.class);
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
-    private static final Duration RESET_TOKEN_TTL = Duration.ofHours(1);
+    private static final Duration RESET_TOKEN_TTL = Duration.ofMinutes(15);
+    private static final int RESET_TOKEN_MINUTES = 15;
+    private static final int VERIFICATION_TOKEN_HOURS = 24;
 
     private final AuthPort authPort;
     private final PasswordHasher passwordHasher;
     private final TokenGenerator tokenGenerator;
     private final RefreshTokenService refreshTokenService;
     private final EmailSender emailSender;
+    private final EventPublisherPort eventPublisher;
     private final WelcomePromoIssuer welcomePromoIssuer;
 
     public AuthLifecycleService(
@@ -43,7 +49,7 @@ public class AuthLifecycleService {
             TokenGenerator tokenGenerator,
             RefreshTokenService refreshTokenService,
             EmailSender emailSender) {
-        this(authPort, passwordHasher, tokenGenerator, refreshTokenService, emailSender, null);
+        this(authPort, passwordHasher, tokenGenerator, refreshTokenService, emailSender, null, null);
     }
 
     public AuthLifecycleService(
@@ -53,11 +59,42 @@ public class AuthLifecycleService {
             RefreshTokenService refreshTokenService,
             EmailSender emailSender,
             WelcomePromoIssuer welcomePromoIssuer) {
+        this(authPort, passwordHasher, tokenGenerator, refreshTokenService, emailSender, null, welcomePromoIssuer);
+    }
+
+    public AuthLifecycleService(
+            AuthPort authPort,
+            PasswordHasher passwordHasher,
+            TokenGenerator tokenGenerator,
+            RefreshTokenService refreshTokenService,
+            EventPublisherPort eventPublisher) {
+        this(authPort, passwordHasher, tokenGenerator, refreshTokenService, null, eventPublisher, null);
+    }
+
+    public AuthLifecycleService(
+            AuthPort authPort,
+            PasswordHasher passwordHasher,
+            TokenGenerator tokenGenerator,
+            RefreshTokenService refreshTokenService,
+            EmailSender emailSender,
+            EventPublisherPort eventPublisher) {
+        this(authPort, passwordHasher, tokenGenerator, refreshTokenService, emailSender, eventPublisher, null);
+    }
+
+    public AuthLifecycleService(
+            AuthPort authPort,
+            PasswordHasher passwordHasher,
+            TokenGenerator tokenGenerator,
+            RefreshTokenService refreshTokenService,
+            EmailSender emailSender,
+            EventPublisherPort eventPublisher,
+            WelcomePromoIssuer welcomePromoIssuer) {
         this.authPort = authPort;
         this.passwordHasher = passwordHasher;
         this.tokenGenerator = tokenGenerator;
         this.refreshTokenService = refreshTokenService;
         this.emailSender = emailSender;
+        this.eventPublisher = eventPublisher;
         this.welcomePromoIssuer = welcomePromoIssuer;
     }
 
@@ -90,14 +127,23 @@ public class AuthLifecycleService {
                 log.warn("Failed to issue welcome promo code for '{}': {}", saved.getEmail(), ex.getMessage());
             }
         }
-        String emailBody = "Welcome to Ruml Parfum. Verify your email using this token: " + verificationToken;
-        if (welcomePromoCode != null) {
-            emailBody += "\n\nEnjoy 10% OFF your first bespoke creation with your single-use code: " + welcomePromoCode;
+        if (eventPublisher != null) {
+            eventPublisher.publish(new EmailVerificationRequestedEvent(
+                    saved.getEmail(),
+                    saved.getName(),
+                    verificationToken,
+                    VERIFICATION_TOKEN_HOURS,
+                    null));
+        } else if (emailSender != null) {
+            String emailBody = "Welcome to Ruml Parfum. Verify your email using this token: " + verificationToken;
+            if (welcomePromoCode != null) {
+                emailBody += "\n\nEnjoy 10% OFF your first bespoke creation with your single-use code: " + welcomePromoCode;
+            }
+            dispatchEmailSafely(
+                    saved.getEmail(),
+                    "Verify your Ruml account",
+                    emailBody);
         }
-        dispatchEmailSafely(
-                saved.getEmail(),
-                "Verify your Ruml account",
-                emailBody);
 
         String accessToken = tokenGenerator.generateToken(saved.getId().value(), saved.getRole());
         String refreshToken = refreshTokenService.issueRefreshToken(saved.getId().value());
@@ -129,10 +175,19 @@ public class AuthLifecycleService {
             String resetToken = generateOpaqueToken();
             auth.issueResetToken(resetToken, Instant.now().plus(RESET_TOKEN_TTL));
             authPort.save(auth);
-            dispatchEmailSafely(
-                    auth.getEmail(),
-                    "Reset your Ruml password",
-                    "Use this token within 1 hour to reset your password: " + resetToken);
+            if (eventPublisher != null) {
+                eventPublisher.publish(new PasswordResetRequestedEvent(
+                        auth.getEmail(),
+                        auth.getName(),
+                        resetToken,
+                        RESET_TOKEN_MINUTES,
+                        null));
+            } else if (emailSender != null) {
+                dispatchEmailSafely(
+                        auth.getEmail(),
+                        "Reset your Ruml password",
+                        "Use this token within 15 minutes to reset your password: " + resetToken);
+            }
         });
     }
 

@@ -17,7 +17,9 @@ import com.ruml.ecommerce.core.perfume.entity.PerfumeEntity;
 import com.ruml.ecommerce.core.shared.dao.pagination.PaginationMapper;
 import com.ruml.ecommerce.core.shared.entity.pagination.PageQuery;
 import com.ruml.ecommerce.core.shared.entity.pagination.PageResult;
+import com.ruml.ecommerce.core.shared.event.ContactMessageRepliedEvent;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import com.ruml.ecommerce.core.shared.port.EventPublisherPort;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 import com.ruml.ecommerce.core.support.dao.jpa.SupportRepository;
@@ -79,6 +81,7 @@ public class AdminController {
     private final EmailSender emailSender;
     private final UpdateOrderStatusUseCase updateOrderStatusUseCase;
     private final RefundOrderUseCase refundOrderUseCase;
+    private final EventPublisherPort eventPublisher;
 
     public AdminController(
             OrderRepository orderRepository,
@@ -89,7 +92,21 @@ public class AdminController {
             InventoryService inventoryService,
             EmailSender emailSender) {
         this(orderRepository, perfumeRepository, inventoryRepository, authRepository,
-                supportRepository, inventoryService, emailSender, null, null);
+                supportRepository, inventoryService, emailSender, null, null, null);
+    }
+
+    public AdminController(
+            OrderRepository orderRepository,
+            PerfumeRepository perfumeRepository,
+            InventoryRepository inventoryRepository,
+            AuthRepository authRepository,
+            SupportRepository supportRepository,
+            InventoryService inventoryService,
+            EmailSender emailSender,
+            UpdateOrderStatusUseCase updateOrderStatusUseCase,
+            RefundOrderUseCase refundOrderUseCase) {
+        this(orderRepository, perfumeRepository, inventoryRepository, authRepository,
+                supportRepository, inventoryService, emailSender, updateOrderStatusUseCase, refundOrderUseCase, null);
     }
 
     @Autowired
@@ -102,7 +119,8 @@ public class AdminController {
             InventoryService inventoryService,
             EmailSender emailSender,
             UpdateOrderStatusUseCase updateOrderStatusUseCase,
-            RefundOrderUseCase refundOrderUseCase) {
+            RefundOrderUseCase refundOrderUseCase,
+            EventPublisherPort eventPublisher) {
         this.orderRepository = orderRepository;
         this.perfumeRepository = perfumeRepository;
         this.inventoryRepository = inventoryRepository;
@@ -112,6 +130,7 @@ public class AdminController {
         this.emailSender = emailSender;
         this.updateOrderStatusUseCase = updateOrderStatusUseCase;
         this.refundOrderUseCase = refundOrderUseCase;
+        this.eventPublisher = eventPublisher;
     }
 
     @GetMapping("/orders")
@@ -353,10 +372,20 @@ public class AdminController {
                 .orElseThrow(() -> new DomainException("MESSAGE_NOT_FOUND", "Contact message not found"));
         message.reply(request.replyBody());
         ContactMessageEntity saved = supportRepository.save(message);
-        emailSender.sendEmail(
-                saved.getSenderEmail(),
-                "Reply to your Ruml Parfum inquiry",
-                request.replyBody());
+        if (eventPublisher != null) {
+            eventPublisher.publish(new ContactMessageRepliedEvent(
+                    saved.getId().value(),
+                    saved.getSenderEmail(),
+                    saved.getName(),
+                    saved.getSubject(),
+                    request.replyBody(),
+                    null));
+        } else if (emailSender != null) {
+            emailSender.sendEmail(
+                    saved.getSenderEmail(),
+                    "Reply to your Ruml Parfum inquiry",
+                    request.replyBody());
+        }
         return ResponseEntity.ok(new MessageReplyDto(
                 saved.getId().value(), saved.getSenderEmail(), saved.isReplied(),
                 saved.getReplyBody(), saved.getRepliedAt()));
