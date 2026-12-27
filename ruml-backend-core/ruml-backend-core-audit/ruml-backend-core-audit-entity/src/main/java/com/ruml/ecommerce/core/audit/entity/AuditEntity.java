@@ -2,27 +2,29 @@ package com.ruml.ecommerce.core.audit.entity;
 
 import com.ruml.ecommerce.core.shared.entity.Entity;
 import com.ruml.ecommerce.core.audit.identity.AuditId;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Table;
-import jakarta.persistence.Column;
 
 @jakarta.persistence.Entity
 @Table(name = "audit_logs")
 public class AuditEntity implements Entity<AuditId> {
     
     @EmbeddedId
+    @AttributeOverride(name = "value", column = @Column(name = "id"))
     private AuditId id;
 
-    @Column(nullable = false)
+    @Column(name = "admin_id", nullable = false)
     private String adminId;
 
-    @Column(nullable = false)
+    @Column(name = "action", nullable = false)
     private String action;
 
-    @Column(nullable = false)
+    @Column(name = "resource", nullable = false)
     private String resource;
 
-    @Column(nullable = false)
+    @Column(name = "timestamp", nullable = false)
     private java.time.Instant timestamp;
 
     protected AuditEntity() {

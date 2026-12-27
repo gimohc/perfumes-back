@@ -1,6 +1,6 @@
 package com.ruml.ecommerce.core.perfume.dao.jpa;
 
-import com.ruml.ecommerce.core.perfume.factory.response.PerfumeReadModel;
+import com.ruml.ecommerce.core.perfume.entity.readmodel.PerfumeReadModel;
 import com.ruml.ecommerce.core.perfume.usecase.port.PerfumeQueryPort;
 import org.springframework.stereotype.Component;
 import java.util.List;

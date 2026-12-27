@@ -2,20 +2,41 @@ package com.ruml.ecommerce.core.inventory.entity;
 
 import com.ruml.ecommerce.core.shared.entity.Entity;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import java.time.Instant;
 
 @jakarta.persistence.Entity
 @Table(name = "inventory_items")
 public class InventoryItemEntity implements Entity<InventoryItemId> {
 
     @EmbeddedId
+    @AttributeOverride(name = "value", column = @Column(name = "id"))
     private InventoryItemId id;
 
+    @Column(name = "perfume_id", nullable = false, unique = true)
     private String perfumeId;
 
+    @Column(name = "total_stock", nullable = false)
     private int totalStock;
+
+    @Column(name = "reserved_stock", nullable = false)
     private int reservedStock;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 
     protected InventoryItemEntity() {}
 
@@ -62,9 +83,26 @@ public class InventoryItemEntity implements Entity<InventoryItemId> {
         this.reservedStock -= quantity;
     }
 
+    @PrePersist
+    protected void onCreate() {
+        Instant now = Instant.now();
+        if (this.createdAt == null) {
+            this.createdAt = now;
+        }
+        this.updatedAt = now;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = Instant.now();
+    }
+
     // Getters
     public String getPerfumeId() { return perfumeId; }
     public int getTotalStock() { return totalStock; }
     public int getReservedStock() { return reservedStock; }
     public int getAvailableStock() { return totalStock - reservedStock; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public Long getVersion() { return version; }
 }

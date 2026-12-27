@@ -24,15 +24,15 @@ databaseChangeLog:
                     nullable: false
               - column:
                   name: expires_at
-                  type: timestamp
+                  type: timestamptz
                   constraints:
                     nullable: false
               - column:
                   name: revoked_at
-                  type: timestamp
+                  type: timestamptz
               - column:
                   name: created_at
-                  type: timestamp
+                  type: timestamptz
                   constraints:
                     nullable: false
 
