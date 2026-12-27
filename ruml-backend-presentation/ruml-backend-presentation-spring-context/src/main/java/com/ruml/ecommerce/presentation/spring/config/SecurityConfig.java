@@ -79,6 +79,8 @@ public class SecurityConfig {
         "/api/contact",
         "/api/orders",
         "/api/checkout/quote",
+        "/api/promos/validate",
+        "/api/newsletter/subscribe",
         "/api/payments/intents",
         "/api/payments/webhook/tap"
     };

@@ -14,6 +14,8 @@ import com.ruml.ecommerce.core.perfume.identity.PerfumeId;
 import com.ruml.ecommerce.core.perfume.port.PerfumePort;
 import com.ruml.ecommerce.core.perfume.port.ProductVariantPort;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
+import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -39,14 +41,24 @@ public class PricingCalculationService {
     private final PerfumePort perfumePort;
     private final ProductVariantPort variantPort;
     private final OrderCatalogPort catalogPort;
+    private final PromoService promoService;
 
     public PricingCalculationService(
             PerfumePort perfumePort,
             ProductVariantPort variantPort,
             OrderCatalogPort catalogPort) {
+        this(perfumePort, variantPort, catalogPort, null);
+    }
+
+    public PricingCalculationService(
+            PerfumePort perfumePort,
+            ProductVariantPort variantPort,
+            OrderCatalogPort catalogPort,
+            PromoService promoService) {
         this.perfumePort = perfumePort;
         this.variantPort = variantPort;
         this.catalogPort = catalogPort;
+        this.promoService = promoService;
     }
 
     public enum ItemKind {
@@ -96,7 +108,11 @@ public class PricingCalculationService {
             }
             resolvedLines.add(resolveLineReadOnly(req));
         }
-        return calculateFromResolvedLines(resolvedLines, country, governorate, promoCode, displayCurrency);
+        RequesterContext requester = RequesterContextHolder.getContext();
+        String userId = (requester != null && requester.userId() != null && !requester.userId().isBlank())
+                ? requester.userId()
+                : null;
+        return calculateFromResolvedLines(resolvedLines, country, governorate, promoCode, displayCurrency, userId, null, false);
     }
 
     /**
@@ -109,6 +125,34 @@ public class PricingCalculationService {
             String governorate,
             String promoCode,
             String displayCurrency) {
+        return calculateFromResolvedLines(resolvedLines, country, governorate, promoCode, displayCurrency, null, null, false);
+    }
+
+    public CheckoutQuoteResponse calculateFromResolvedLines(
+            List<ResolvedLine> resolvedLines,
+            String country,
+            String governorate,
+            String promoCode,
+            String displayCurrency,
+            String userId,
+            String customerEmail,
+            boolean lockPromoForUpdate) {
+        return calculateFromResolvedLinesWithPromo(
+                resolvedLines, country, governorate, promoCode, displayCurrency, userId, customerEmail, lockPromoForUpdate)
+                .quote();
+    }
+
+    public record QuoteWithPromo(CheckoutQuoteResponse quote, PromoService.PromoCalculation promo) {}
+
+    public QuoteWithPromo calculateFromResolvedLinesWithPromo(
+            List<ResolvedLine> resolvedLines,
+            String country,
+            String governorate,
+            String promoCode,
+            String displayCurrency,
+            String userId,
+            String customerEmail,
+            boolean lockPromoForUpdate) {
         if (resolvedLines == null || resolvedLines.isEmpty()) {
             throw new DomainException("EMPTY_ORDER_ITEMS", "Order must contain at least one item");
         }
@@ -160,8 +204,15 @@ public class PricingCalculationService {
         }
 
         String normalizedPromo = hasText(promoCode) ? promoCode.trim().toUpperCase(Locale.ROOT) : null;
-        // Promo code validation/redemption hook preserved cleanly for Task 3.4 (no DB promo lookup here).
         BigDecimal discountAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        PromoService.PromoCalculation appliedPromo = null;
+        if (hasText(promoCode) && promoService != null) {
+            appliedPromo = lockPromoForUpdate
+                    ? promoService.validateAndCalculateForUpdate(promoCode, subtotal, userId, customerEmail)
+                    : promoService.validateAndCalculate(promoCode, subtotal, userId, customerEmail);
+            normalizedPromo = appliedPromo.code();
+            discountAmount = appliedPromo.discountAmount();
+        }
 
         BigDecimal discountedSubtotal = OrderEntity.roundMoney(subtotal.subtract(discountAmount).max(BigDecimal.ZERO));
 
@@ -190,7 +241,7 @@ public class PricingCalculationService {
                 ? OrderEntity.roundMoney(discountedSubtotal.add(shippingFee))
                 : OrderEntity.roundMoney(discountedSubtotal.add(tax).add(shippingFee));
 
-        return new CheckoutQuoteResponse(
+        CheckoutQuoteResponse quote = new CheckoutQuoteResponse(
                 quotedItems,
                 subtotal,
                 discountAmount,
@@ -214,6 +265,7 @@ public class PricingCalculationService {
                 convert(total, exchangeRate),
                 normalizedPromo
         );
+        return new QuoteWithPromo(quote, appliedPromo);
     }
 
     /**

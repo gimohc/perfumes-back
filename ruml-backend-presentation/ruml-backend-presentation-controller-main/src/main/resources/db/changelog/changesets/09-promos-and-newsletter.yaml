@@ -1,0 +1,191 @@
+databaseChangeLog:
+  - changeSet:
+      id: 09-create-promo-codes
+      author: antigravity
+      changes:
+        - createTable:
+            tableName: promo_codes
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: code
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: discount_type
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: value
+                  type: decimal(19, 2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: min_order_jod
+                  type: decimal(19, 2)
+                  defaultValueNumeric: 0.00
+                  constraints:
+                    nullable: false
+              - column:
+                  name: max_uses
+                  type: int
+              - column:
+                  name: used_count
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: per_user_limit
+                  type: int
+              - column:
+                  name: starts_at
+                  type: timestamp
+              - column:
+                  name: expires_at
+                  type: timestamp
+              - column:
+                  name: is_active
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: stackable
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: varchar(500)
+              - column:
+                  name: issued_to_email
+                  type: varchar(255)
+              - column:
+                  name: created_at
+                  type: timestamp
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              CREATE UNIQUE INDEX ux_promo_codes_code_lower ON promo_codes (LOWER(code));
+              CREATE INDEX ix_promo_codes_issued_to_email_lower ON promo_codes (LOWER(issued_to_email));
+              ALTER TABLE promo_codes
+                ADD CONSTRAINT chk_promo_codes_discount_type CHECK (discount_type IN ('PERCENTAGE', 'FIXED')),
+                ADD CONSTRAINT chk_promo_codes_value_positive CHECK (value > 0),
+                ADD CONSTRAINT chk_promo_codes_pct_range CHECK (discount_type <> 'PERCENTAGE' OR value <= 100),
+                ADD CONSTRAINT chk_promo_codes_min_order_non_negative CHECK (min_order_jod >= 0),
+                ADD CONSTRAINT chk_promo_codes_max_uses_positive CHECK (max_uses IS NULL OR max_uses > 0),
+                ADD CONSTRAINT chk_promo_codes_used_count_valid CHECK (used_count >= 0 AND (max_uses IS NULL OR used_count <= max_uses)),
+                ADD CONSTRAINT chk_promo_codes_per_user_limit_positive CHECK (per_user_limit IS NULL OR per_user_limit > 0);
+
+  - changeSet:
+      id: 09-create-promo-redemptions
+      author: antigravity
+      changes:
+        - createTable:
+            tableName: promo_redemptions
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: promo_id
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_promo_redemptions_promo
+                    references: promo_codes(id)
+                    deleteCascade: true
+              - column:
+                  name: order_id
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_promo_redemptions_order
+                    references: orders(id)
+                    deleteCascade: true
+              - column:
+                  name: user_id
+                  type: varchar(255)
+              - column:
+                  name: email
+                  type: varchar(255)
+              - column:
+                  name: discount_amount
+                  type: decimal(19, 2)
+                  defaultValueNumeric: 0.00
+                  constraints:
+                    nullable: false
+              - column:
+                  name: redeemed_at
+                  type: timestamp
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              CREATE UNIQUE INDEX ux_promo_redemptions_promo_order ON promo_redemptions (promo_id, order_id);
+              CREATE INDEX ix_promo_redemptions_promo_user ON promo_redemptions (promo_id, user_id);
+              CREATE INDEX ix_promo_redemptions_promo_email_lower ON promo_redemptions (promo_id, LOWER(email));
+
+  - changeSet:
+      id: 09-create-newsletter-subscribers
+      author: antigravity
+      changes:
+        - createTable:
+            tableName: newsletter_subscribers
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: email
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: locale
+                  type: varchar(16)
+                  defaultValue: "en"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: welcome_promo_code
+                  type: varchar(64)
+              - column:
+                  name: subscribed_at
+                  type: timestamp
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              CREATE UNIQUE INDEX ux_newsletter_subscribers_email_lower ON newsletter_subscribers (LOWER(email));

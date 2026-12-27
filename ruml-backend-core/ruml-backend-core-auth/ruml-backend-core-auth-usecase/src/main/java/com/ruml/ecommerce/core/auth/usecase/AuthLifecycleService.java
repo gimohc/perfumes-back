@@ -11,6 +11,9 @@ import com.ruml.ecommerce.core.auth.function.TokenGenerator;
 import com.ruml.ecommerce.core.auth.identity.AuthId;
 import com.ruml.ecommerce.core.auth.port.AuthPort;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import com.ruml.ecommerce.core.shared.usecase.WelcomePromoIssuer;
+import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
+import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 import com.ruml.ecommerce.core.support.function.EmailSender;
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -32,6 +35,7 @@ public class AuthLifecycleService {
     private final TokenGenerator tokenGenerator;
     private final RefreshTokenService refreshTokenService;
     private final EmailSender emailSender;
+    private final WelcomePromoIssuer welcomePromoIssuer;
 
     public AuthLifecycleService(
             AuthPort authPort,
@@ -39,11 +43,22 @@ public class AuthLifecycleService {
             TokenGenerator tokenGenerator,
             RefreshTokenService refreshTokenService,
             EmailSender emailSender) {
+        this(authPort, passwordHasher, tokenGenerator, refreshTokenService, emailSender, null);
+    }
+
+    public AuthLifecycleService(
+            AuthPort authPort,
+            PasswordHasher passwordHasher,
+            TokenGenerator tokenGenerator,
+            RefreshTokenService refreshTokenService,
+            EmailSender emailSender,
+            WelcomePromoIssuer welcomePromoIssuer) {
         this.authPort = authPort;
         this.passwordHasher = passwordHasher;
         this.tokenGenerator = tokenGenerator;
         this.refreshTokenService = refreshTokenService;
         this.emailSender = emailSender;
+        this.welcomePromoIssuer = welcomePromoIssuer;
     }
 
     public AuthSessionIssue register(RegisterRequest request) {
@@ -65,14 +80,28 @@ public class AuthLifecycleService {
         String verificationToken = generateOpaqueToken();
         auth.issueVerificationToken(verificationToken);
         AuthEntity saved = authPort.save(auth);
+        String welcomePromoCode = null;
+        if (welcomePromoIssuer != null) {
+            RequesterContext ctx = RequesterContextHolder.getContext();
+            String locale = (ctx != null && ctx.locale() != null) ? ctx.locale().getLanguage() : "en";
+            try {
+                welcomePromoCode = welcomePromoIssuer.issueWelcomePromo(saved.getEmail(), locale).orElse(null);
+            } catch (RuntimeException ex) {
+                log.warn("Failed to issue welcome promo code for '{}': {}", saved.getEmail(), ex.getMessage());
+            }
+        }
+        String emailBody = "Welcome to Ruml Parfum. Verify your email using this token: " + verificationToken;
+        if (welcomePromoCode != null) {
+            emailBody += "\n\nEnjoy 10% OFF your first bespoke creation with your single-use code: " + welcomePromoCode;
+        }
         dispatchEmailSafely(
                 saved.getEmail(),
                 "Verify your Ruml account",
-                "Welcome to Ruml Parfum. Verify your email using this token: " + verificationToken);
+                emailBody);
 
         String accessToken = tokenGenerator.generateToken(saved.getId().value(), saved.getRole());
         String refreshToken = refreshTokenService.issueRefreshToken(saved.getId().value());
-        return new AuthSessionIssue(accessToken, refreshToken, toUserSummary(saved));
+        return new AuthSessionIssue(accessToken, refreshToken, toUserSummary(saved), welcomePromoCode);
     }
 
     public String issueRefreshToken(String userId) {
@@ -160,5 +189,9 @@ public class AuthLifecycleService {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    public record AuthSessionIssue(String accessToken, String refreshToken, UserSummary user) {}
+    public record AuthSessionIssue(String accessToken, String refreshToken, UserSummary user, String welcomePromoCode) {
+        public AuthSessionIssue(String accessToken, String refreshToken, UserSummary user) {
+            this(accessToken, refreshToken, user, null);
+        }
+    }
 }

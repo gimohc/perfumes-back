@@ -10,6 +10,7 @@ import com.ruml.ecommerce.core.auth.identity.AuthId;
 import com.ruml.ecommerce.core.auth.port.AuthPort;
 import com.ruml.ecommerce.core.auth.usecase.AuthLifecycleService.AuthSessionIssue;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import com.ruml.ecommerce.core.shared.usecase.WelcomePromoIssuer;
 import com.ruml.ecommerce.core.support.function.EmailSender;
 import java.time.Instant;
 import java.util.Optional;
@@ -51,8 +52,32 @@ class AuthLifecycleServiceTest {
     @Mock
     private EmailSender emailSender;
 
+    @Mock
+    private WelcomePromoIssuer welcomePromoIssuer;
+
     private AuthLifecycleService service() {
         return new AuthLifecycleService(authPort, passwordHasher, tokenGenerator, refreshTokenService, emailSender);
+    }
+
+    @Test
+    void registerIssuesWelcomePromoCodeAndIncludesItInEmail() {
+        when(authPort.existsByEmailIgnoreCase("welcome@ruml.jo")).thenReturn(false);
+        when(passwordHasher.hash("StrongPassword123!")).thenReturn("hashed-pw");
+        when(authPort.save(any(AuthEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(tokenGenerator.generateToken(anyString(), eq("CUSTOMER"))).thenReturn("access-tok");
+        when(refreshTokenService.issueRefreshToken(anyString())).thenReturn("refresh-tok");
+        when(welcomePromoIssuer.issueWelcomePromo("welcome@ruml.jo", "en"))
+                .thenReturn(Optional.of("WELCOME-USER1234"));
+
+        AuthLifecycleService svc = new AuthLifecycleService(
+                authPort, passwordHasher, tokenGenerator, refreshTokenService, emailSender, welcomePromoIssuer);
+        AuthSessionIssue issue = svc.register(
+                new RegisterRequest("welcome@ruml.jo", "StrongPassword123!", "Sara", null));
+
+        assertEquals("WELCOME-USER1234", issue.welcomePromoCode());
+        ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
+        verify(emailSender).sendEmail(eq("welcome@ruml.jo"), eq("Verify your Ruml account"), bodyCaptor.capture());
+        assertTrue(bodyCaptor.getValue().contains("WELCOME-USER1234"));
     }
 
     @Test

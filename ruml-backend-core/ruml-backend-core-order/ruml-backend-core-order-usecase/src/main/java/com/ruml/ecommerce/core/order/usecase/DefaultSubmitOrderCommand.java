@@ -52,6 +52,7 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
     private final OrderCatalogPort catalogPort;
     private final InventoryService inventoryService;
     private final PricingCalculationService pricingService;
+    private final PromoService promoService;
 
     public DefaultSubmitOrderCommand(
             OrderPort orderPort,
@@ -60,7 +61,7 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
             OrderCatalogPort catalogPort,
             InventoryService inventoryService) {
         this(orderPort, perfumePort, variantPort, catalogPort, inventoryService,
-                new PricingCalculationService(perfumePort, variantPort, catalogPort));
+                new PricingCalculationService(perfumePort, variantPort, catalogPort), null);
     }
 
     public DefaultSubmitOrderCommand(
@@ -70,12 +71,24 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
             OrderCatalogPort catalogPort,
             InventoryService inventoryService,
             PricingCalculationService pricingService) {
+        this(orderPort, perfumePort, variantPort, catalogPort, inventoryService, pricingService, null);
+    }
+
+    public DefaultSubmitOrderCommand(
+            OrderPort orderPort,
+            PerfumePort perfumePort,
+            ProductVariantPort variantPort,
+            OrderCatalogPort catalogPort,
+            InventoryService inventoryService,
+            PricingCalculationService pricingService,
+            PromoService promoService) {
         this.orderPort = orderPort;
         this.perfumePort = perfumePort;
         this.variantPort = variantPort;
         this.catalogPort = catalogPort;
         this.inventoryService = inventoryService;
         this.pricingService = pricingService;
+        this.promoService = promoService;
     }
 
     @Override
@@ -143,13 +156,21 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
             customizations.add(resolved.customization());
         }
 
+        String customerId = resolveCustomerId();
+
         // Single authoritative pricing path shared with POST /api/checkout/quote.
-        CheckoutQuoteResponse quote = pricingService.calculateFromResolvedLines(
-                resolvedLines,
-                input.country(),
-                input.governorate(),
-                input.promoCode(),
-                input.displayCurrency());
+        PricingCalculationService.QuoteWithPromo quoteWithPromo =
+                pricingService.calculateFromResolvedLinesWithPromo(
+                        resolvedLines,
+                        input.country(),
+                        input.governorate(),
+                        input.promoCode(),
+                        input.displayCurrency(),
+                        customerId,
+                        input.customerEmail(),
+                        true);
+        CheckoutQuoteResponse quote = quoteWithPromo.quote();
+        PromoService.PromoCalculation appliedPromo = quoteWithPromo.promo();
 
         List<OrderItem> items = new ArrayList<>(resolvedLines.size());
         for (int i = 0; i < resolvedLines.size(); i++) {
@@ -165,8 +186,6 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
                     quoted.unitPrice(),
                     customizations.get(i)));
         }
-
-        String customerId = resolveCustomerId();
 
         OrderEntity order = new OrderEntity(
                 new OrderId(UUID.randomUUID().toString()),
@@ -186,9 +205,18 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
                 input.customerPhone()
         );
 
-        // Flush order row first inside the same transaction so inventory_movements FK references it.
-        // Any DomainException from reserveForOrder rolls back the entire transaction atomically.
+        // Flush order row first inside the same transaction so inventory_movements and promo_redemptions FKs reference it.
+        // Any DomainException from reserveForOrder or recordRedemptionAtomically rolls back the entire transaction atomically.
         orderPort.saveAndFlush(order);
+
+        if (appliedPromo != null && promoService != null) {
+            promoService.recordRedemptionAtomically(
+                    appliedPromo.promoId(),
+                    order.getId().value(),
+                    customerId,
+                    input.customerEmail(),
+                    quote.discountAmount());
+        }
 
         if (!reservations.isEmpty()) {
             List<ReservationItem> sortedItems = reservations.stream()
