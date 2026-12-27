@@ -1,0 +1,330 @@
+package com.ruml.ecommerce.presentation.spring.config;
+
+import com.ruml.ecommerce.core.audit.port.AuditReadPort;
+import com.ruml.ecommerce.core.audit.usecase.ListAuditLogsQuery;
+import com.ruml.ecommerce.core.audit.usecase.impl.DefaultListAuditLogsQuery;
+import com.ruml.ecommerce.core.auth.dao.RefreshTokenDao;
+import com.ruml.ecommerce.core.auth.function.PasswordHasher;
+import com.ruml.ecommerce.core.auth.function.TokenGenerator;
+import com.ruml.ecommerce.core.auth.port.AuthPort;
+import com.ruml.ecommerce.core.auth.usecase.DefaultGetSessionUseCase;
+import com.ruml.ecommerce.core.auth.usecase.DefaultLoginUseCase;
+import com.ruml.ecommerce.core.auth.usecase.DefaultLogoutUseCase;
+import com.ruml.ecommerce.core.auth.usecase.GetSessionUseCase;
+import com.ruml.ecommerce.core.auth.usecase.LoginUseCase;
+import com.ruml.ecommerce.core.auth.usecase.LogoutUseCase;
+import com.ruml.ecommerce.core.auth.usecase.RefreshTokenService;
+import com.ruml.ecommerce.core.b2b.port.B2BQuotePort;
+import com.ruml.ecommerce.core.b2b.port.QuoteReadPort;
+import com.ruml.ecommerce.core.b2b.usecase.ListInvoicesQuery;
+import com.ruml.ecommerce.core.b2b.usecase.NegotiateQuoteUseCase;
+import com.ruml.ecommerce.core.b2b.usecase.SubmitQuoteUseCase;
+import com.ruml.ecommerce.core.b2b.usecase.impl.DefaultListInvoicesQuery;
+import com.ruml.ecommerce.core.b2b.usecase.impl.DefaultNegotiateQuoteUseCase;
+import com.ruml.ecommerce.core.b2b.usecase.impl.DefaultSubmitQuoteUseCase;
+import com.ruml.ecommerce.core.inventory.port.InventoryPort;
+import com.ruml.ecommerce.core.inventory.usecase.DeductStockUseCase;
+import com.ruml.ecommerce.core.inventory.usecase.ReleaseStockUseCase;
+import com.ruml.ecommerce.core.inventory.usecase.ReserveStockUseCase;
+import com.ruml.ecommerce.core.inventory.usecase.impl.DefaultDeductStockUseCase;
+import com.ruml.ecommerce.core.inventory.usecase.impl.DefaultReleaseStockUseCase;
+import com.ruml.ecommerce.core.inventory.usecase.impl.DefaultReserveStockUseCase;
+import com.ruml.ecommerce.core.order.port.OrderPort;
+import com.ruml.ecommerce.core.order.port.OrderReadPort;
+import com.ruml.ecommerce.core.order.usecase.DefaultGetOrderByIdQuery;
+import com.ruml.ecommerce.core.order.usecase.DefaultListOrdersQuery;
+import com.ruml.ecommerce.core.order.usecase.DefaultSubmitOrderCommand;
+import com.ruml.ecommerce.core.order.usecase.GetOrderByIdQuery;
+import com.ruml.ecommerce.core.order.usecase.ListOrdersQuery;
+import com.ruml.ecommerce.core.order.usecase.SubmitOrderCommand;
+import com.ruml.ecommerce.core.perfume.port.PerfumePort;
+import com.ruml.ecommerce.core.perfume.port.PerfumeReadPort;
+import com.ruml.ecommerce.core.perfume.usecase.CreatePerfumeUseCase;
+import com.ruml.ecommerce.core.perfume.usecase.DefaultGetPerfumeDetailsQuery;
+import com.ruml.ecommerce.core.perfume.usecase.DefaultListPerfumesQuery;
+import com.ruml.ecommerce.core.perfume.usecase.GetPerfumeDetailsQuery;
+import com.ruml.ecommerce.core.perfume.usecase.GetPerfumesUseCase;
+import com.ruml.ecommerce.core.perfume.usecase.ListPerfumesQuery;
+import com.ruml.ecommerce.core.perfume.usecase.impl.DefaultCreatePerfumeUseCase;
+import com.ruml.ecommerce.core.perfume.usecase.impl.DefaultGetPerfumesUseCase;
+import com.ruml.ecommerce.core.perfume.usecase.port.PerfumeQueryPort;
+import com.ruml.ecommerce.core.store.port.StorePort;
+import com.ruml.ecommerce.core.store.port.StoreReadPort;
+import com.ruml.ecommerce.core.store.usecase.GetStoreSettingsUseCase;
+import com.ruml.ecommerce.core.store.usecase.UpdateStoreSettingsUseCase;
+import com.ruml.ecommerce.core.store.usecase.impl.DefaultGetStoreSettingsUseCase;
+import com.ruml.ecommerce.core.store.usecase.impl.DefaultUpdateStoreSettingsUseCase;
+import com.ruml.ecommerce.core.support.port.SupportPort;
+import com.ruml.ecommerce.core.support.port.SupportReadPort;
+import com.ruml.ecommerce.core.support.usecase.GetMessagesUseCase;
+import com.ruml.ecommerce.core.support.usecase.SubmitContactFormUseCase;
+import com.ruml.ecommerce.core.support.usecase.impl.DefaultGetMessagesUseCase;
+import com.ruml.ecommerce.core.support.usecase.impl.DefaultSubmitContactFormUseCase;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.interceptor.MatchAlwaysTransactionAttributeSource;
+import org.springframework.transaction.interceptor.RuleBasedTransactionAttribute;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+
+@Configuration
+@EnableTransactionManagement
+public class UseCaseConfiguration {
+
+    private static <T> T txProxy(
+            Class<T> type,
+            T target,
+            PlatformTransactionManager txManager,
+            boolean readOnly) {
+        ProxyFactory factory = new ProxyFactory(target);
+        if (type.isInterface()) {
+            factory.setInterfaces(type);
+            factory.setProxyTargetClass(false);
+        } else {
+            factory.setProxyTargetClass(true);
+        }
+        MatchAlwaysTransactionAttributeSource attributeSource = new MatchAlwaysTransactionAttributeSource();
+        RuleBasedTransactionAttribute attribute = new RuleBasedTransactionAttribute();
+        attribute.setReadOnly(readOnly);
+        attributeSource.setTransactionAttribute(attribute);
+        factory.addAdvice(new TransactionInterceptor(txManager, attributeSource));
+        return type.cast(factory.getProxy());
+    }
+
+    // Auth
+    @Bean
+    public LoginUseCase loginUseCase(
+            AuthPort authPort,
+            PasswordHasher passwordHasher,
+            TokenGenerator tokenGenerator,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                LoginUseCase.class,
+                new DefaultLoginUseCase(authPort, passwordHasher, tokenGenerator),
+                txManager,
+                true);
+    }
+
+    @Bean
+    public GetSessionUseCase getSessionUseCase(
+            AuthPort authPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(GetSessionUseCase.class, new DefaultGetSessionUseCase(authPort), txManager, true);
+    }
+
+    @Bean
+    public RefreshTokenService refreshTokenService(
+            RefreshTokenDao refreshTokenDao,
+            @Value("${security.jwt.refresh-expiration-ms:604800000}") long refreshExpirationMs,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                RefreshTokenService.class,
+                new RefreshTokenService(refreshTokenDao, refreshExpirationMs),
+                txManager,
+                false);
+    }
+
+    @Bean
+    public LogoutUseCase logoutUseCase(
+            RefreshTokenService refreshTokenService,
+            PlatformTransactionManager txManager) {
+        return txProxy(LogoutUseCase.class, new DefaultLogoutUseCase(refreshTokenService), txManager, false);
+    }
+
+    // Store
+    @Bean
+    public GetStoreSettingsUseCase getStoreSettingsUseCase(
+            StoreReadPort storeReadPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                GetStoreSettingsUseCase.class,
+                new DefaultGetStoreSettingsUseCase(storeReadPort),
+                txManager,
+                true);
+    }
+
+    @Bean
+    public UpdateStoreSettingsUseCase updateStoreSettingsUseCase(
+            StorePort storePort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                UpdateStoreSettingsUseCase.class,
+                new DefaultUpdateStoreSettingsUseCase(storePort),
+                txManager,
+                false);
+    }
+
+    // Perfume
+    @Bean
+    public CreatePerfumeUseCase createPerfumeUseCase(
+            PerfumePort perfumePort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                CreatePerfumeUseCase.class,
+                new DefaultCreatePerfumeUseCase(perfumePort),
+                txManager,
+                false);
+    }
+
+    @Bean
+    public GetPerfumesUseCase getPerfumesUseCase(
+            PerfumeQueryPort perfumeQueryPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                GetPerfumesUseCase.class,
+                new DefaultGetPerfumesUseCase(perfumeQueryPort),
+                txManager,
+                true);
+    }
+
+    @Bean
+    public ListPerfumesQuery listPerfumesQuery(
+            PerfumeReadPort perfumeReadPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                ListPerfumesQuery.class,
+                new DefaultListPerfumesQuery(perfumeReadPort),
+                txManager,
+                true);
+    }
+
+    @Bean
+    public GetPerfumeDetailsQuery getPerfumeDetailsQuery(
+            PerfumeReadPort perfumeReadPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                GetPerfumeDetailsQuery.class,
+                new DefaultGetPerfumeDetailsQuery(perfumeReadPort),
+                txManager,
+                true);
+    }
+
+    // Order
+    @Bean
+    public SubmitOrderCommand submitOrderCommand(
+            OrderPort orderPort,
+            PerfumePort perfumePort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                SubmitOrderCommand.class,
+                new DefaultSubmitOrderCommand(orderPort, perfumePort),
+                txManager,
+                false);
+    }
+
+    @Bean
+    public ListOrdersQuery listOrdersQuery(
+            OrderReadPort orderReadPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(ListOrdersQuery.class, new DefaultListOrdersQuery(orderReadPort), txManager, true);
+    }
+
+    @Bean
+    public GetOrderByIdQuery getOrderByIdQuery(
+            OrderReadPort orderReadPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(GetOrderByIdQuery.class, new DefaultGetOrderByIdQuery(orderReadPort), txManager, true);
+    }
+
+    // Support
+    @Bean
+    public SubmitContactFormUseCase submitContactFormUseCase(
+            SupportPort supportPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                SubmitContactFormUseCase.class,
+                new DefaultSubmitContactFormUseCase(supportPort),
+                txManager,
+                false);
+    }
+
+    @Bean
+    public GetMessagesUseCase getMessagesUseCase(
+            SupportReadPort supportReadPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                GetMessagesUseCase.class,
+                new DefaultGetMessagesUseCase(supportReadPort),
+                txManager,
+                true);
+    }
+
+    // Audit
+    @Bean
+    public ListAuditLogsQuery listAuditLogsQuery(
+            AuditReadPort auditReadPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                ListAuditLogsQuery.class,
+                new DefaultListAuditLogsQuery(auditReadPort),
+                txManager,
+                true);
+    }
+
+    // B2B
+    @Bean
+    public SubmitQuoteUseCase submitQuoteUseCase(
+            B2BQuotePort quotePort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                SubmitQuoteUseCase.class,
+                new DefaultSubmitQuoteUseCase(quotePort),
+                txManager,
+                false);
+    }
+
+    @Bean
+    public NegotiateQuoteUseCase negotiateQuoteUseCase(
+            B2BQuotePort quotePort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                NegotiateQuoteUseCase.class,
+                new DefaultNegotiateQuoteUseCase(quotePort),
+                txManager,
+                false);
+    }
+
+    @Bean
+    public ListInvoicesQuery listInvoicesQuery(
+            QuoteReadPort quoteReadPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(ListInvoicesQuery.class, new DefaultListInvoicesQuery(quoteReadPort), txManager, true);
+    }
+
+    // Inventory
+    @Bean
+    public ReserveStockUseCase reserveStockUseCase(
+            InventoryPort inventoryPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                ReserveStockUseCase.class,
+                new DefaultReserveStockUseCase(inventoryPort),
+                txManager,
+                false);
+    }
+
+    @Bean
+    public ReleaseStockUseCase releaseStockUseCase(
+            InventoryPort inventoryPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                ReleaseStockUseCase.class,
+                new DefaultReleaseStockUseCase(inventoryPort),
+                txManager,
+                false);
+    }
+
+    @Bean
+    public DeductStockUseCase deductStockUseCase(
+            InventoryPort inventoryPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                DeductStockUseCase.class,
+                new DefaultDeductStockUseCase(inventoryPort),
+                txManager,
+                false);
+    }
+}

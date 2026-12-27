@@ -46,6 +46,11 @@
         </dependency>
         <dependency>
             <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-presentation-controller-b2b</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
             <artifactId>ruml-backend-presentation-controller-payment</artifactId>
             <version>${project.version}</version>
         </dependency>
@@ -99,6 +104,26 @@
             <artifactId>ruml-backend-core-audit-dao-jpa</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-b2b-dao-jpa</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-inventory-dao-jpa</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-payment-dao-jpa</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-auth-function-impl</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     
         <dependency>
             <groupId>org.liquibase</groupId>
@@ -116,6 +141,11 @@
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 
