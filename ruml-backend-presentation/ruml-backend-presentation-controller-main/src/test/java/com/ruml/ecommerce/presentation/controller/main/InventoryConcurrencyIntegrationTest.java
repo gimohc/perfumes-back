@@ -17,13 +17,19 @@ import com.ruml.ecommerce.core.order.dao.jpa.OrderRepository;
 import com.ruml.ecommerce.core.order.entity.OrderEntity;
 import com.ruml.ecommerce.core.order.entity.OrderStatus;
 import com.ruml.ecommerce.core.order.identity.OrderId;
+import com.ruml.ecommerce.core.payment.dao.jpa.PaymentIntentRepository;
+import com.ruml.ecommerce.core.payment.entity.PaymentIntentEntity;
+import com.ruml.ecommerce.core.payment.entity.PaymentIntentId;
+import com.ruml.ecommerce.core.payment.entity.PaymentStatus;
 import com.ruml.ecommerce.core.perfume.dao.jpa.ProductVariantRepository;
 import com.ruml.ecommerce.core.perfume.entity.ProductVariantEntity;
 import jakarta.servlet.http.Cookie;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -32,6 +38,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -96,6 +104,11 @@ class InventoryConcurrencyIntegrationTest {
 
     @Autowired
     private InventoryExpiryScheduler expiryScheduler;
+
+    @Autowired
+    private PaymentIntentRepository paymentIntentRepository;
+
+    private static final String TAP_WEBHOOK_SECRET = "test-tap-webhook-secret";
 
     private static final AtomicInteger IP_SEQ = new AtomicInteger(1);
 
@@ -380,5 +393,119 @@ class InventoryConcurrencyIntegrationTest {
 
         assertThat(variantRepository.findById(varA.getId()).orElseThrow().getReservedQuantity()).isEqualTo(6);
         assertThat(variantRepository.findById(varB.getId()).orElseThrow().getReservedQuantity()).isEqualTo(6);
+    }
+
+    @Test
+    void failedAndDeclinedPaymentWebhooksCancelOrderAndReleaseStock() throws Exception {
+        assertPaymentFailureWebhookReleasesStock("FAILED", 5, 2);
+        assertPaymentFailureWebhookReleasesStock("DECLINED", 4, 1);
+    }
+
+    private void assertPaymentFailureWebhookReleasesStock(String failureStatus, int initialStock, int qty)
+            throws Exception {
+        ProductVariantEntity variant = createVariant(initialStock);
+        Cookie buyerCookie = registerAndLogin("payfail-" + UUID.randomUUID() + "@ruml.jo", false);
+        String orderPayload = """
+                {"items":[{"variantId":"%s","quantity":%d}]}
+                """.formatted(variant.getId(), qty);
+
+        MvcResult createResult = mockMvc.perform(post("/api/orders")
+                        .with(req -> { req.setRemoteAddr(nextIp()); return req; })
+                        .cookie(buyerCookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderPayload))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode created = objectMapper.readTree(createResult.getResponse().getContentAsString());
+        String orderId = created.path("order").path("orderId").asText();
+        BigDecimal total = new BigDecimal(created.path("order").path("total").asText());
+
+        String intentId = "pi-" + UUID.randomUUID();
+        paymentIntentRepository.saveAndFlush(new PaymentIntentEntity(
+                new PaymentIntentId(intentId), orderId, total, "JOD", "idem-" + UUID.randomUUID()));
+
+        ProductVariantEntity reserved = variantRepository.findById(variant.getId()).orElseThrow();
+        assertThat(reserved.getAvailableStock()).isEqualTo(initialStock - qty);
+        assertThat(reserved.getReservedQuantity()).isEqualTo(qty);
+
+        String chargeId = "chg_" + UUID.randomUUID().toString().substring(0, 12);
+        String gatewayRef = "gw_" + UUID.randomUUID().toString().substring(0, 8);
+        String createdTs = "1735315200099";
+        String amountStr = total.setScale(2).toPlainString();
+        String webhookPayload = """
+                {
+                  "id": "%s",
+                  "amount": %s,
+                  "currency": "JOD",
+                  "reference": {
+                    "gateway": "%s",
+                    "payment": "%s",
+                    "order": "%s"
+                  },
+                  "metadata": {
+                    "paymentIntentId": "%s",
+                    "orderId": "%s"
+                  },
+                  "status": "%s",
+                  "transaction": {
+                    "created": "%s"
+                  }
+                }
+                """.formatted(chargeId, amountStr, gatewayRef, intentId, orderId, intentId, orderId,
+                failureStatus, createdTs);
+        String canonical = "x_id" + chargeId
+                + "x_amount" + amountStr
+                + "x_currencyJOD"
+                + "x_gateway_reference" + gatewayRef
+                + "x_payment_reference" + intentId
+                + "x_status" + failureStatus
+                + "x_created" + createdTs;
+        String signature = hmacSha256Hex(canonical, TAP_WEBHOOK_SECRET);
+
+        mockMvc.perform(post("/api/payments/webhook/tap")
+                        .with(req -> { req.setRemoteAddr(nextIp()); return req; })
+                        .header("hashstring", signature)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(webhookPayload))
+                .andExpect(status().isOk());
+
+        // Replay must remain idempotent with no duplicate RELEASE row.
+        mockMvc.perform(post("/api/payments/webhook/tap")
+                        .with(req -> { req.setRemoteAddr(nextIp()); return req; })
+                        .header("hashstring", signature)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(webhookPayload))
+                .andExpect(status().isOk());
+
+        PaymentIntentEntity updatedIntent =
+                paymentIntentRepository.findById(new PaymentIntentId(intentId)).orElseThrow();
+        assertThat(updatedIntent.getStatus()).isEqualTo(PaymentStatus.FAILED);
+        assertThat(updatedIntent.getGatewayTransactionId()).isEqualTo(chargeId);
+
+        OrderEntity updatedOrder = orderRepository.findById(new OrderId(orderId)).orElseThrow();
+        assertThat(updatedOrder.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(updatedOrder.getReservedUntil()).isNull();
+
+        ProductVariantEntity restored = variantRepository.findById(variant.getId()).orElseThrow();
+        assertThat(restored.getStockQuantity()).isEqualTo(initialStock);
+        assertThat(restored.getReservedQuantity()).isEqualTo(0);
+        assertThat(restored.getAvailableStock()).isEqualTo(initialStock);
+
+        List<InventoryMovementEntity> releases =
+                movementRepository.findByOrderIdAndType(orderId, InventoryMovementType.RELEASE);
+        assertThat(releases).hasSize(1);
+        assertThat(releases.get(0).getDelta()).isEqualTo(qty);
+        assertThat(releases.get(0).getReason()).isEqualTo("PAYMENT_" + failureStatus);
+    }
+
+    private static String hmacSha256Hex(String data, String secret) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(data.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 }
