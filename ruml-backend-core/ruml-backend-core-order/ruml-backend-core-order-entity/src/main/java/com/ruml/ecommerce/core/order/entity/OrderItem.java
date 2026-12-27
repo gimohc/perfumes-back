@@ -1,5 +1,6 @@
 package com.ruml.ecommerce.core.order.entity;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import java.math.BigDecimal;
 
@@ -9,9 +10,16 @@ public class OrderItem {
     public static final int MIN_QUANTITY = 1;
     public static final int MAX_QUANTITY = 1000;
 
+    @Column(name = "perfume_id", nullable = false)
     private String perfumeId;
+
+    @Column(name = "quantity", nullable = false)
     private int quantity;
+
+    @Column(name = "unit_price", nullable = false, precision = 19, scale = 2)
     private BigDecimal unitPrice;
+
+    @Column(name = "total_price", nullable = false, precision = 19, scale = 2)
     private BigDecimal totalPrice;
 
     protected OrderItem() {

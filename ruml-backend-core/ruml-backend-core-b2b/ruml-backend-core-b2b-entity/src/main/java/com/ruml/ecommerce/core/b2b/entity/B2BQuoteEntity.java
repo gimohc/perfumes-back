@@ -2,12 +2,20 @@ package com.ruml.ecommerce.core.b2b.entity;
 
 import com.ruml.ecommerce.core.shared.entity.Entity;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -16,19 +24,35 @@ import java.util.List;
 public class B2BQuoteEntity implements Entity<B2BQuoteId> {
 
     @EmbeddedId
+    @AttributeOverride(name = "value", column = @Column(name = "id"))
     private B2BQuoteId id;
 
+    @Column(name = "customer_email", nullable = false)
     private String customerEmail;
+
+    @Column(name = "company_name", nullable = false)
     private String companyName;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 50)
     private QuoteStatus status;
 
     @ElementCollection
+    @CollectionTable(name = "b2b_quote_items", joinColumns = @JoinColumn(name = "quote_id"))
     private List<QuoteItem> items = new ArrayList<>();
 
     @Embedded
     private NegotiatedTerms terms;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 
     protected B2BQuoteEntity() {}
 
@@ -83,10 +107,27 @@ public class B2BQuoteEntity implements Entity<B2BQuoteId> {
         this.status = QuoteStatus.REJECTED;
     }
 
+    @PrePersist
+    protected void onCreate() {
+        Instant now = Instant.now();
+        if (this.createdAt == null) {
+            this.createdAt = now;
+        }
+        this.updatedAt = now;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = Instant.now();
+    }
+
     // Getters
     public String getCustomerEmail() { return customerEmail; }
     public String getCompanyName() { return companyName; }
     public QuoteStatus getStatus() { return status; }
     public List<QuoteItem> getItems() { return List.copyOf(items); }
     public NegotiatedTerms getTerms() { return terms; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public Long getVersion() { return version; }
 }

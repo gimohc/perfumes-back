@@ -56,13 +56,25 @@ databaseChangeLog:
                   name: name
                   value: "Royal Amman Oud & Amber"
               - column:
-                  name: scent_profile
-                  value: "Oud, Amber, Rose"
-              - column:
                   name: price
                   valueNumeric: 95.00
               - column:
-                  name: stock
+                  name: top_notes
+                  value: "Oud"
+              - column:
+                  name: heart_notes
+                  value: "Amber"
+              - column:
+                  name: base_notes
+                  value: "Rose"
+              - column:
+                  name: milliliters
+                  valueNumeric: 100
+              - column:
+                  name: concentration
+                  value: "EAU_DE_PARFUM"
+              - column:
+                  name: stock_quantity
                   valueNumeric: 100
 
         - insert:
@@ -75,11 +87,23 @@ databaseChangeLog:
                   name: name
                   value: "Nour El Shams"
               - column:
-                  name: scent_profile
-                  value: "Bergamot, Saffron, Jasmine"
-              - column:
                   name: price
                   valueNumeric: 120.00
               - column:
-                  name: stock
+                  name: top_notes
+                  value: "Bergamot"
+              - column:
+                  name: heart_notes
+                  value: "Saffron"
+              - column:
+                  name: base_notes
+                  value: "Jasmine"
+              - column:
+                  name: milliliters
+                  valueNumeric: 100
+              - column:
+                  name: concentration
+                  value: "EXTRAIT_DE_PARFUM"
+              - column:
+                  name: stock_quantity
                   valueNumeric: 50

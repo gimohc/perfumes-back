@@ -1,7 +1,10 @@
 package com.ruml.ecommerce.core.order.identity;
 
 import com.ruml.ecommerce.core.shared.identity.Identity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
 import java.io.Serializable;
 
-public record OrderId(String value) implements Identity<String>, Serializable {
+@Embeddable
+public record OrderId(@Column(name = "id") String value) implements Identity<String>, Serializable {
 }

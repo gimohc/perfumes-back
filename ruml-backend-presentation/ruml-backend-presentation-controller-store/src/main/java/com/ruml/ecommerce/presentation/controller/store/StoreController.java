@@ -24,7 +24,7 @@ import com.ruml.ecommerce.core.store.usecase.UpdateStoreSettingsUseCase;
 @RequestMapping("/api/settings/store")
 public class StoreController {
 
-    public static final String DEFAULT_STORE_ID = "default-store";
+    public static final String DEFAULT_STORE_ID = "store-uuid-0001";
 
     private final GetStoreSettingsUseCase getStoreSettingsUseCase;
     private final UpdateStoreSettingsUseCase updateStoreSettingsUseCase;

@@ -9,4 +9,10 @@
         <version>1.0-SNAPSHOT</version>
     </parent>
     <artifactId>ruml-backend-core-shared-identity</artifactId>
+    <dependencies>
+        <dependency>
+            <groupId>jakarta.persistence</groupId>
+            <artifactId>jakarta.persistence-api</artifactId>
+        </dependency>
+    </dependencies>
 </project>

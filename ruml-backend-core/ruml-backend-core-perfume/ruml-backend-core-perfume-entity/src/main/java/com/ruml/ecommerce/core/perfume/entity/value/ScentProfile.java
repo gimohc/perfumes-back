@@ -1,12 +1,13 @@
 package com.ruml.ecommerce.core.perfume.entity.value;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 
 @Embeddable
 public record ScentProfile(
-    String topNotes,
-    String heartNotes,
-    String baseNotes
+    @Column(name = "top_notes", nullable = false) String topNotes,
+    @Column(name = "heart_notes", nullable = false) String heartNotes,
+    @Column(name = "base_notes", nullable = false) String baseNotes
 ) {
     public ScentProfile {
         if (topNotes == null || topNotes.isBlank()) throw new IllegalArgumentException("Top notes required");

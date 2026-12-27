@@ -1,11 +1,11 @@
 package com.ruml.ecommerce.core.perfume.entity.value;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
-import java.math.BigDecimal;
 
 @Embeddable
 public record BottleVolume(
-    int milliliters
+    @Column(name = "milliliters", nullable = false) int milliliters
 ) {
     public BottleVolume {
         if (milliliters <= 0) {
