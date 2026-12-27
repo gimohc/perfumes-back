@@ -41,6 +41,7 @@ import com.ruml.ecommerce.core.inventory.usecase.impl.DefaultReserveStockUseCase
 import com.ruml.ecommerce.core.order.port.OrderCatalogPort;
 import com.ruml.ecommerce.core.order.port.OrderPort;
 import com.ruml.ecommerce.core.order.port.OrderReadPort;
+import com.ruml.ecommerce.core.order.port.PromoCodePort;
 import com.ruml.ecommerce.core.order.usecase.CancelOrderUseCase;
 import com.ruml.ecommerce.core.order.usecase.DefaultCancelOrderUseCase;
 import com.ruml.ecommerce.core.order.usecase.DefaultGetOrderByIdQuery;
@@ -51,6 +52,7 @@ import com.ruml.ecommerce.core.order.usecase.DefaultUpdateOrderStatusUseCase;
 import com.ruml.ecommerce.core.order.usecase.GetOrderByIdQuery;
 import com.ruml.ecommerce.core.order.usecase.ListOrdersQuery;
 import com.ruml.ecommerce.core.order.usecase.PricingCalculationService;
+import com.ruml.ecommerce.core.order.usecase.PromoService;
 import com.ruml.ecommerce.core.order.usecase.RefundOrderUseCase;
 import com.ruml.ecommerce.core.order.usecase.SubmitOrderCommand;
 import com.ruml.ecommerce.core.order.usecase.UpdateOrderStatusUseCase;
@@ -68,6 +70,7 @@ import com.ruml.ecommerce.core.perfume.usecase.ListPerfumesQuery;
 import com.ruml.ecommerce.core.perfume.usecase.impl.DefaultCreatePerfumeUseCase;
 import com.ruml.ecommerce.core.perfume.usecase.impl.DefaultGetPerfumesUseCase;
 import com.ruml.ecommerce.core.perfume.usecase.port.PerfumeQueryPort;
+import com.ruml.ecommerce.core.shared.usecase.WelcomePromoIssuer;
 import com.ruml.ecommerce.core.store.port.StorePort;
 import com.ruml.ecommerce.core.store.port.StoreReadPort;
 import com.ruml.ecommerce.core.store.usecase.GetStoreSettingsUseCase;
@@ -178,10 +181,13 @@ public class UseCaseConfiguration {
             TokenGenerator tokenGenerator,
             RefreshTokenService refreshTokenService,
             EmailSender emailSender,
+            ObjectProvider<WelcomePromoIssuer> welcomePromoIssuerProvider,
             PlatformTransactionManager txManager) {
         return txProxy(
                 AuthLifecycleService.class,
-                new AuthLifecycleService(authPort, passwordHasher, tokenGenerator, refreshTokenService, emailSender),
+                new AuthLifecycleService(
+                        authPort, passwordHasher, tokenGenerator, refreshTokenService, emailSender,
+                        welcomePromoIssuerProvider.getIfAvailable()),
                 txManager,
                 false);
     }
@@ -256,14 +262,20 @@ public class UseCaseConfiguration {
 
     // Order
     @Bean
+    public PromoService promoService(PromoCodePort promoCodePort) {
+        return new PromoService(promoCodePort);
+    }
+
+    @Bean
     public PricingCalculationService pricingCalculationService(
             PerfumePort perfumePort,
             ProductVariantPort productVariantPort,
             OrderCatalogPort orderCatalogPort,
+            PromoService promoService,
             PlatformTransactionManager txManager) {
         return txProxy(
                 PricingCalculationService.class,
-                new PricingCalculationService(perfumePort, productVariantPort, orderCatalogPort),
+                new PricingCalculationService(perfumePort, productVariantPort, orderCatalogPort, promoService),
                 txManager,
                 true);
     }
@@ -276,12 +288,13 @@ public class UseCaseConfiguration {
             OrderCatalogPort orderCatalogPort,
             InventoryService inventoryService,
             PricingCalculationService pricingCalculationService,
+            PromoService promoService,
             PlatformTransactionManager txManager) {
         return txProxy(
                 SubmitOrderCommand.class,
                 new DefaultSubmitOrderCommand(
                         orderPort, perfumePort, productVariantPort, orderCatalogPort,
-                        inventoryService, pricingCalculationService),
+                        inventoryService, pricingCalculationService, promoService),
                 txManager,
                 false);
     }

@@ -73,7 +73,7 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .header(HttpHeaders.SET_COOKIE, buildAccessCookie(issue.accessToken()).toString())
                 .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(issue.refreshToken()).toString())
-                .body(new AuthPayloadResponse(issue.user()));
+                .body(new AuthPayloadResponse(issue.user(), issue.welcomePromoCode()));
     }
 
     @PostMapping("/login")

@@ -55,7 +55,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         HttpStatus status = switch (code) {
             case "INVALID_CREDENTIALS", "UNAUTHORIZED" -> HttpStatus.UNAUTHORIZED;
             case "FORBIDDEN" -> HttpStatus.FORBIDDEN;
-            case "OUT_OF_STOCK", "CONFLICT", "INVALID_TRANSITION" -> HttpStatus.CONFLICT;
+            case "OUT_OF_STOCK", "CONFLICT", "INVALID_TRANSITION",
+                    "PROMO_EXHAUSTED", "PROMO_USER_LIMIT_REACHED" -> HttpStatus.CONFLICT;
             default -> code.endsWith("_NOT_FOUND")
                     ? HttpStatus.NOT_FOUND
                     : HttpStatus.BAD_REQUEST;
