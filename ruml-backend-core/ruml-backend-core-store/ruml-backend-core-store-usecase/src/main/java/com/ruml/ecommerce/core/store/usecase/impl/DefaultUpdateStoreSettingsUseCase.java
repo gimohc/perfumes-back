@@ -32,7 +32,7 @@ public class DefaultUpdateStoreSettingsUseCase implements UpdateStoreSettingsUse
         
         StoreEntity saved = storePort.save(store);
         StoreReadModel readModel = new StoreReadModel(
-            saved.getId().getValue(),
+            saved.getId().value(),
             saved.getCurrency(),
             saved.getMinimumOrderQuantity(),
             saved.getFreeShippingThreshold(),

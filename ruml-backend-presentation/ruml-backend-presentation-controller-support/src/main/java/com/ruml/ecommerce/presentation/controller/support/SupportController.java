@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import com.ruml.ecommerce.core.support.factory.request.GetMessagesRequest;
 import com.ruml.ecommerce.core.support.factory.request.SubmitContactFormRequest;
@@ -40,6 +41,7 @@ public class SupportController {
     }
 
     @GetMapping("/admin/messages")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "List customer messages")
     public ResponseEntity<GetMessagesResponse> getMessages(
             @RequestParam(defaultValue = "0") int page,
