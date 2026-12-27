@@ -16,6 +16,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -24,6 +25,8 @@ import java.util.List;
 @jakarta.persistence.Entity
 @Table(name = "orders")
 public class OrderEntity implements Entity<OrderId> {
+
+    public static final Duration RESERVATION_TTL = Duration.ofMinutes(30);
     
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
@@ -48,6 +51,9 @@ public class OrderEntity implements Entity<OrderId> {
 
     @Column(name = "total", nullable = false, precision = 19, scale = 2)
     private BigDecimal total;
+
+    @Column(name = "reserved_until")
+    private Instant reservedUntil;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -78,7 +84,8 @@ public class OrderEntity implements Entity<OrderId> {
         }
         this.id = id;
         this.customerId = customerId;
-        this.status = OrderStatus.PENDING;
+        this.status = OrderStatus.PENDING_PAYMENT;
+        this.reservedUntil = Instant.now().plus(RESERVATION_TTL);
         this.items = new ArrayList<>(items);
         this.subtotal = this.items.stream()
                 .map(OrderItem::getTotalPrice)
@@ -130,6 +137,14 @@ public class OrderEntity implements Entity<OrderId> {
         return total;
     }
 
+    public Instant getReservedUntil() {
+        return reservedUntil;
+    }
+
+    public void setReservedUntil(Instant reservedUntil) {
+        this.reservedUntil = reservedUntil;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
@@ -143,8 +158,8 @@ public class OrderEntity implements Entity<OrderId> {
     }
 
     public void authorizePayment() {
-        if (this.status != OrderStatus.PENDING) {
-            throw new IllegalStateException("Order must be PENDING to authorize payment");
+        if (this.status != OrderStatus.PENDING && this.status != OrderStatus.PENDING_PAYMENT) {
+            throw new IllegalStateException("Order must be PENDING or PENDING_PAYMENT to authorize payment");
         }
         this.status = OrderStatus.PAYMENT_AUTHORIZED;
     }
@@ -154,6 +169,7 @@ public class OrderEntity implements Entity<OrderId> {
             throw new IllegalStateException("Order must be PAYMENT_AUTHORIZED to confirm");
         }
         this.status = OrderStatus.CONFIRMED;
+        this.reservedUntil = null;
     }
 
     public void updateStatus(OrderStatus newStatus) {
@@ -161,5 +177,9 @@ public class OrderEntity implements Entity<OrderId> {
             throw new IllegalArgumentException("Order status must not be null");
         }
         this.status = newStatus;
+        if (newStatus == OrderStatus.CANCELLED || newStatus == OrderStatus.CONFIRMED
+                || newStatus == OrderStatus.SHIPPED || newStatus == OrderStatus.DELIVERED) {
+            this.reservedUntil = null;
+        }
     }
 }

@@ -23,8 +23,10 @@ import com.ruml.ecommerce.core.b2b.usecase.SubmitQuoteUseCase;
 import com.ruml.ecommerce.core.b2b.usecase.impl.DefaultListInvoicesQuery;
 import com.ruml.ecommerce.core.b2b.usecase.impl.DefaultNegotiateQuoteUseCase;
 import com.ruml.ecommerce.core.b2b.usecase.impl.DefaultSubmitQuoteUseCase;
+import com.ruml.ecommerce.core.inventory.port.InventoryMovementPort;
 import com.ruml.ecommerce.core.inventory.port.InventoryPort;
 import com.ruml.ecommerce.core.inventory.usecase.DeductStockUseCase;
+import com.ruml.ecommerce.core.inventory.usecase.InventoryService;
 import com.ruml.ecommerce.core.inventory.usecase.ReleaseStockUseCase;
 import com.ruml.ecommerce.core.inventory.usecase.ReserveStockUseCase;
 import com.ruml.ecommerce.core.inventory.usecase.impl.DefaultDeductStockUseCase;
@@ -226,10 +228,12 @@ public class UseCaseConfiguration {
             PerfumePort perfumePort,
             ProductVariantPort productVariantPort,
             OrderCatalogPort orderCatalogPort,
+            InventoryService inventoryService,
             PlatformTransactionManager txManager) {
         return txProxy(
                 SubmitOrderCommand.class,
-                new DefaultSubmitOrderCommand(orderPort, perfumePort, productVariantPort, orderCatalogPort),
+                new DefaultSubmitOrderCommand(
+                        orderPort, perfumePort, productVariantPort, orderCatalogPort, inventoryService),
                 txManager,
                 false);
     }
@@ -314,6 +318,13 @@ public class UseCaseConfiguration {
     }
 
     // Inventory
+    @Bean
+    public InventoryService inventoryService(
+            ProductVariantPort productVariantPort,
+            InventoryMovementPort inventoryMovementPort) {
+        return new InventoryService(productVariantPort, inventoryMovementPort);
+    }
+
     @Bean
     public ReserveStockUseCase reserveStockUseCase(
             InventoryPort inventoryPort,

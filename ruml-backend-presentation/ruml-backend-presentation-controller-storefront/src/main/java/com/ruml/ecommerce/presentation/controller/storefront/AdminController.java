@@ -5,6 +5,7 @@ import com.ruml.ecommerce.core.auth.entity.AuthEntity;
 import com.ruml.ecommerce.core.auth.identity.AuthId;
 import com.ruml.ecommerce.core.inventory.dao.jpa.InventoryRepository;
 import com.ruml.ecommerce.core.inventory.entity.InventoryItemEntity;
+import com.ruml.ecommerce.core.inventory.usecase.InventoryService;
 import com.ruml.ecommerce.core.order.dao.jpa.OrderRepository;
 import com.ruml.ecommerce.core.order.entity.OrderEntity;
 import com.ruml.ecommerce.core.order.entity.OrderItem;
@@ -68,18 +69,21 @@ public class AdminController {
     private final InventoryRepository inventoryRepository;
     private final AuthRepository authRepository;
     private final SupportRepository supportRepository;
+    private final InventoryService inventoryService;
 
     public AdminController(
             OrderRepository orderRepository,
             PerfumeRepository perfumeRepository,
             InventoryRepository inventoryRepository,
             AuthRepository authRepository,
-            SupportRepository supportRepository) {
+            SupportRepository supportRepository,
+            InventoryService inventoryService) {
         this.orderRepository = orderRepository;
         this.perfumeRepository = perfumeRepository;
         this.inventoryRepository = inventoryRepository;
         this.authRepository = authRepository;
         this.supportRepository = supportRepository;
+        this.inventoryService = inventoryService;
     }
 
     @GetMapping("/orders")
@@ -117,8 +121,15 @@ public class AdminController {
             @Valid @RequestBody UpdateOrderStatusRequest request) {
         OrderEntity order = orderRepository.findById(new OrderId(id))
                 .orElseThrow(() -> new DomainException("ORDER_NOT_FOUND", "Order not found"));
+        OrderStatus previousStatus = order.getStatus();
         order.updateStatus(request.status());
-        return ResponseEntity.ok(AdminOrderDto.from(orderRepository.save(order)));
+        OrderEntity saved = orderRepository.save(order);
+        if (request.status() == OrderStatus.CANCELLED && previousStatus != OrderStatus.CANCELLED) {
+            inventoryService.releaseForOrder(saved.getId().value(), "Order cancelled by admin");
+        } else if (request.status() == OrderStatus.CONFIRMED && previousStatus != OrderStatus.CONFIRMED) {
+            inventoryService.deductReserved(saved.getId().value());
+        }
+        return ResponseEntity.ok(AdminOrderDto.from(saved));
     }
 
     @GetMapping("/metrics")

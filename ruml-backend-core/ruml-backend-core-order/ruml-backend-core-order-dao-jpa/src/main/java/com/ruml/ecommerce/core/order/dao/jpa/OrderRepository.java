@@ -5,6 +5,7 @@ import com.ruml.ecommerce.core.order.entity.OrderStatus;
 import com.ruml.ecommerce.core.order.identity.OrderId;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -34,6 +35,14 @@ public interface OrderRepository extends JpaRepository<OrderEntity, OrderId>, Jp
             @Param("startDate") Instant startDate,
             @Param("endDate") Instant endDate,
             Pageable pageable);
+
+    @Query("SELECT o FROM OrderEntity o " +
+           "WHERE o.status IN :statuses " +
+           "AND o.reservedUntil IS NOT NULL " +
+           "AND o.reservedUntil < :cutoff")
+    List<OrderEntity> findExpiredOrders(
+            @Param("statuses") Collection<OrderStatus> statuses,
+            @Param("cutoff") Instant cutoff);
 
     void deleteByCustomerId(String customerId);
 }

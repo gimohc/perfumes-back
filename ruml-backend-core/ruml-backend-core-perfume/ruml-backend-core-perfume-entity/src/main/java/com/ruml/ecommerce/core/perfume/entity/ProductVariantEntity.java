@@ -1,6 +1,7 @@
 package com.ruml.ecommerce.core.perfume.entity;
 
 import com.ruml.ecommerce.core.perfume.entity.value.StockStatus;
+import com.ruml.ecommerce.core.shared.exception.DomainException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -96,6 +97,55 @@ public class ProductVariantEntity {
         this.reservedQuantity = reservedQuantity;
         this.lowStockThreshold = Math.max(0, lowStockThreshold);
         this.isActive = isActive;
+    }
+
+    public void reserve(int quantity) {
+        if (quantity <= 0) {
+            throw new DomainException("INVALID_QUANTITY", "Reservation quantity must be strictly positive");
+        }
+        if (getAvailableStock() < quantity) {
+            throw new DomainException(
+                    "OUT_OF_STOCK",
+                    "Insufficient stock for " + sku + " (available: " + getAvailableStock() + ", requested: " + quantity + ")");
+        }
+        this.reservedQuantity += quantity;
+    }
+
+    public void deduct(int quantity) {
+        if (quantity <= 0) {
+            throw new DomainException("INVALID_QUANTITY", "Deduction quantity must be strictly positive");
+        }
+        if (this.reservedQuantity < quantity) {
+            throw new DomainException("INVALID_DEDUCTION", "Cannot deduct more stock than is reserved for " + sku);
+        }
+        this.stockQuantity -= quantity;
+        this.reservedQuantity -= quantity;
+    }
+
+    public void release(int quantity) {
+        if (quantity <= 0) {
+            throw new DomainException("INVALID_QUANTITY", "Release quantity must be strictly positive");
+        }
+        if (this.reservedQuantity < quantity) {
+            throw new DomainException("INVALID_RELEASE", "Cannot release more stock than is reserved for " + sku);
+        }
+        this.reservedQuantity -= quantity;
+    }
+
+    public void adjustStock(int delta) {
+        if (delta == 0) {
+            throw new DomainException("INVALID_QUANTITY", "Adjustment delta must be non-zero");
+        }
+        int nextStock = this.stockQuantity + delta;
+        if (nextStock < 0) {
+            throw new DomainException("INVALID_STOCK_ADJUSTMENT", "Stock quantity cannot be negative for " + sku);
+        }
+        if (nextStock < this.reservedQuantity) {
+            throw new DomainException(
+                    "INVALID_STOCK_ADJUSTMENT",
+                    "Cannot reduce stock below reserved quantity (" + this.reservedQuantity + ") for " + sku);
+        }
+        this.stockQuantity = nextStock;
     }
 
     public int getAvailableStock() {

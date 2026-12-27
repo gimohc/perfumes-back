@@ -60,6 +60,11 @@
         </dependency>
         <dependency>
             <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-inventory-usecase</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
             <artifactId>ruml-backend-core-support-dao-jpa</artifactId>
             <version>${project.version}</version>
         </dependency>

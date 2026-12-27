@@ -5,10 +5,20 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ruml.ecommerce.core.inventory.usecase.InventoryService;
+import com.ruml.ecommerce.core.order.entity.OrderEntity;
+import com.ruml.ecommerce.core.order.entity.OrderStatus;
+import com.ruml.ecommerce.core.order.identity.OrderId;
+import com.ruml.ecommerce.core.order.port.OrderPort;
+import com.ruml.ecommerce.core.payment.entity.PaymentIntentEntity;
+import com.ruml.ecommerce.core.payment.entity.PaymentIntentId;
+import com.ruml.ecommerce.core.payment.entity.PaymentStatus;
 import com.ruml.ecommerce.core.payment.port.PaymentGatewayPort;
+import com.ruml.ecommerce.core.payment.port.PaymentIntentPort;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.Collections;
@@ -17,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -30,6 +41,10 @@ public class PaymentWebhookController {
 
     public static final String HASHSTRING_HEADER = "hashstring";
     private static final int MAX_TRACKED_EVENTS = 10_000;
+    private static final Set<String> FAILURE_STATUSES = Set.of(
+            "FAILED", "DECLINED", "CANCELLED", "ABANDONED", "VOID", "RESTRICTED", "TIMEDOUT");
+    private static final Set<OrderStatus> CANCELLABLE_ORDER_STATUSES = Set.of(
+            OrderStatus.PENDING_PAYMENT, OrderStatus.PENDING, OrderStatus.PAYMENT_AUTHORIZED);
     private static final Logger log = LoggerFactory.getLogger(PaymentWebhookController.class);
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
@@ -37,6 +52,10 @@ public class PaymentWebhookController {
             .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
 
     private final PaymentGatewayPort paymentGatewayPort;
+    private final PaymentIntentPort paymentIntentPort;
+    private final OrderPort orderPort;
+    private final InventoryService inventoryService;
+    private final TransactionTemplate transactionTemplate;
     private final Set<String> processedEventKeys = Collections.synchronizedSet(
             Collections.newSetFromMap(new LinkedHashMap<>(128, 0.75f, false) {
                 @Override
@@ -45,8 +64,17 @@ public class PaymentWebhookController {
                 }
             }));
 
-    public PaymentWebhookController(PaymentGatewayPort paymentGatewayPort) {
+    public PaymentWebhookController(
+            PaymentGatewayPort paymentGatewayPort,
+            PaymentIntentPort paymentIntentPort,
+            OrderPort orderPort,
+            InventoryService inventoryService,
+            TransactionTemplate transactionTemplate) {
         this.paymentGatewayPort = paymentGatewayPort;
+        this.paymentIntentPort = paymentIntentPort;
+        this.orderPort = orderPort;
+        this.inventoryService = inventoryService;
+        this.transactionTemplate = transactionTemplate;
     }
 
     @PostMapping("/tap")
@@ -89,15 +117,25 @@ public class PaymentWebhookController {
         if (paymentIntentId == null) {
             paymentIntentId = textOrNull(root.path("reference"), "payment");
         }
+        String orderId = textOrNull(root.path("metadata"), "orderId");
+        if (orderId == null) {
+            orderId = textOrNull(root.path("reference"), "order");
+        }
         String status = textOrNull(root, "status");
+        String normalizedStatus = status != null ? status.trim().toUpperCase(Locale.ROOT) : null;
 
-        String idempotencyKey = resolveIdempotencyKey(chargeId, paymentIntentId);
+        String idempotencyKey = resolveIdempotencyKey(chargeId, paymentIntentId, orderId, normalizedStatus);
         if (idempotencyKey == null) {
             return problemResponse(
                     HttpStatus.BAD_REQUEST,
                     "missing-webhook-identifier",
                     "Bad Request",
-                    "Webhook payload must contain charge id or paymentIntentId.");
+                    "Webhook payload must contain charge id, paymentIntentId, or orderId.");
+        }
+
+        boolean isDuplicate = processedEventKeys.contains(idempotencyKey);
+        if (!isDuplicate && normalizedStatus != null && FAILURE_STATUSES.contains(normalizedStatus)) {
+            handlePaymentFailure(chargeId, paymentIntentId, orderId, normalizedStatus);
         }
 
         boolean newlyRecorded = processedEventKeys.add(idempotencyKey);
@@ -110,6 +148,9 @@ public class PaymentWebhookController {
         if (paymentIntentId != null) {
             body.put("paymentIntentId", paymentIntentId);
         }
+        if (orderId != null) {
+            body.put("orderId", orderId);
+        }
         if (status != null) {
             body.put("status", status);
         }
@@ -117,21 +158,76 @@ public class PaymentWebhookController {
         if (!newlyRecorded) {
             log.info("Ignoring duplicate Tap webhook event for key={}", idempotencyKey);
         } else {
-            log.info("Accepted verified Tap webhook event chargeId={} paymentIntentId={} status={}",
-                    chargeId, paymentIntentId, status);
+            log.info("Accepted verified Tap webhook event chargeId={} paymentIntentId={} orderId={} status={}",
+                    chargeId, paymentIntentId, orderId, status);
         }
 
         return ResponseEntity.ok(body);
     }
 
-    private String resolveIdempotencyKey(String chargeId, String paymentIntentId) {
+    private void handlePaymentFailure(
+            String chargeId, String paymentIntentId, String orderId, String normalizedStatus) {
+        transactionTemplate.executeWithoutResult(txStatus -> {
+            String resolvedOrderId = orderId;
+            if (paymentIntentId != null) {
+                PaymentIntentEntity intent = paymentIntentPort.findById(new PaymentIntentId(paymentIntentId))
+                        .orElse(null);
+                if (intent != null) {
+                    if (intent.getStatus() == PaymentStatus.SUCCESS) {
+                        log.warn("Ignoring {} webhook for already succeeded paymentIntentId={} chargeId={}",
+                                normalizedStatus, paymentIntentId, chargeId);
+                        return;
+                    }
+                    intent.markAsFailed(chargeId);
+                    paymentIntentPort.save(intent);
+                    resolvedOrderId = intent.getOrderId();
+                } else {
+                    log.warn("PaymentIntent not found for Tap failure webhook paymentIntentId={} chargeId={}",
+                            paymentIntentId, chargeId);
+                }
+            }
+
+            if (resolvedOrderId == null) {
+                log.warn("No orderId resolved for Tap failure webhook paymentIntentId={} chargeId={}",
+                        paymentIntentId, chargeId);
+                return;
+            }
+
+            OrderEntity order = orderPort.findById(new OrderId(resolvedOrderId)).orElse(null);
+            if (order == null) {
+                log.warn("Order not found for Tap failure webhook orderId={} chargeId={}",
+                        resolvedOrderId, chargeId);
+                return;
+            }
+
+            if (!CANCELLABLE_ORDER_STATUSES.contains(order.getStatus())) {
+                log.info("Skipping cancellation/release for orderId={} in status={} on {} webhook",
+                        resolvedOrderId, order.getStatus(), normalizedStatus);
+                return;
+            }
+
+            order.updateStatus(OrderStatus.CANCELLED);
+            orderPort.save(order);
+            inventoryService.releaseForOrder(
+                    order.getId().value(),
+                    "PAYMENT_" + normalizedStatus,
+                    "payment-webhook:tap");
+        });
+    }
+
+    private String resolveIdempotencyKey(
+            String chargeId, String paymentIntentId, String orderId, String normalizedStatus) {
+        String baseKey;
         if (chargeId != null) {
-            return "charge:" + chargeId;
+            baseKey = "charge:" + chargeId;
+        } else if (paymentIntentId != null) {
+            baseKey = "intent:" + paymentIntentId;
+        } else if (orderId != null) {
+            baseKey = "order:" + orderId;
+        } else {
+            return null;
         }
-        if (paymentIntentId != null) {
-            return "intent:" + paymentIntentId;
-        }
-        return null;
+        return normalizedStatus != null ? baseKey + ":" + normalizedStatus : baseKey;
     }
 
     private ResponseEntity<Map<String, Object>> problemResponse(

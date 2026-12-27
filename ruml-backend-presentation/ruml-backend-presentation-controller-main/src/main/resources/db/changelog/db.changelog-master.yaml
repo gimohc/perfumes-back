@@ -9,3 +9,5 @@ databaseChangeLog:
       file: db/changelog/changesets/04-storefront-catalog-and-account.yaml
   - include:
       file: db/changelog/changesets/05-variants-and-customizations.yaml
+  - include:
+      file: db/changelog/changesets/06-inventory-ledger.yaml
