@@ -49,6 +49,14 @@ admin:
     email: ${ADMIN_BOOTSTRAP_EMAIL:}
     password: ${ADMIN_BOOTSTRAP_PASSWORD:}
 
+payments:
+  tap:
+    secret-key: ${TAP_SECRET_KEY:}
+    webhook-secret: ${TAP_WEBHOOK_SECRET:}
+    api-base-url: ${TAP_API_BASE_URL:https://api.tap.company/v2}
+    redirect-url: ${TAP_REDIRECT_URL:}
+    post-url: ${TAP_POST_URL:}
+
 management:
   health:
     mail:
