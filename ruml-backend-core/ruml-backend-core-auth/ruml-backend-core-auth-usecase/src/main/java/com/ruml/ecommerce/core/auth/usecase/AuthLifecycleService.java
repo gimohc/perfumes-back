@@ -11,15 +11,19 @@ import com.ruml.ecommerce.core.auth.function.TokenGenerator;
 import com.ruml.ecommerce.core.auth.identity.AuthId;
 import com.ruml.ecommerce.core.auth.port.AuthPort;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import com.ruml.ecommerce.core.support.function.EmailSender;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class AuthLifecycleService {
 
+    private static final Logger log = LoggerFactory.getLogger(AuthLifecycleService.class);
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final Duration RESET_TOKEN_TTL = Duration.ofHours(1);
 
@@ -27,16 +31,19 @@ public class AuthLifecycleService {
     private final PasswordHasher passwordHasher;
     private final TokenGenerator tokenGenerator;
     private final RefreshTokenService refreshTokenService;
+    private final EmailSender emailSender;
 
     public AuthLifecycleService(
             AuthPort authPort,
             PasswordHasher passwordHasher,
             TokenGenerator tokenGenerator,
-            RefreshTokenService refreshTokenService) {
+            RefreshTokenService refreshTokenService,
+            EmailSender emailSender) {
         this.authPort = authPort;
         this.passwordHasher = passwordHasher;
         this.tokenGenerator = tokenGenerator;
         this.refreshTokenService = refreshTokenService;
+        this.emailSender = emailSender;
     }
 
     public AuthSessionIssue register(RegisterRequest request) {
@@ -55,8 +62,13 @@ public class AuthLifecycleService {
                 trimToNull(request.name()),
                 trimToNull(request.phone())
         );
-        auth.issueVerificationToken(generateOpaqueToken());
+        String verificationToken = generateOpaqueToken();
+        auth.issueVerificationToken(verificationToken);
         AuthEntity saved = authPort.save(auth);
+        dispatchEmailSafely(
+                saved.getEmail(),
+                "Verify your Ruml account",
+                "Welcome to Ruml Parfum. Verify your email using this token: " + verificationToken);
 
         String accessToken = tokenGenerator.generateToken(saved.getId().value(), saved.getRole());
         String refreshToken = refreshTokenService.issueRefreshToken(saved.getId().value());
@@ -85,9 +97,13 @@ public class AuthLifecycleService {
         }
         String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
         authPort.findByEmail(normalizedEmail).ifPresent(auth -> {
-            auth.issueResetToken(generateOpaqueToken(), Instant.now().plus(RESET_TOKEN_TTL));
+            String resetToken = generateOpaqueToken();
+            auth.issueResetToken(resetToken, Instant.now().plus(RESET_TOKEN_TTL));
             authPort.save(auth);
-            // SMTP delivery is intentionally stubbed behind EmailSender port for Phase 3.
+            dispatchEmailSafely(
+                    auth.getEmail(),
+                    "Reset your Ruml password",
+                    "Use this token within 1 hour to reset your password: " + resetToken);
         });
     }
 
@@ -120,6 +136,14 @@ public class AuthLifecycleService {
                 auth.getPhone(),
                 auth.getRole()
         );
+    }
+
+    private void dispatchEmailSafely(String to, String subject, String body) {
+        try {
+            emailSender.sendEmail(to, subject, body);
+        } catch (RuntimeException ex) {
+            log.warn("Failed to dispatch auth email for subject='{}': {}", subject, ex.getMessage());
+        }
     }
 
     private static String generateOpaqueToken() {
