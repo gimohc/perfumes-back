@@ -15,7 +15,9 @@ public class InMemoryPerfumeDao implements PerfumeDao {
         return Optional.ofNullable(store.get(id));
     }
     
-    public void save(PerfumeEntity entity) {
+    @Override
+    public PerfumeEntity save(PerfumeEntity entity) {
         store.put(entity.getId(), entity);
+        return entity;
     }
 }
