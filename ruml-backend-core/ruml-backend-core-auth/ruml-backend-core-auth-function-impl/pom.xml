@@ -16,6 +16,10 @@
             <artifactId>spring-security-crypto</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.ruml.ecommerce</groupId>
             <artifactId>ruml-backend-core-auth-function</artifactId>
             <version>${project.version}</version>
