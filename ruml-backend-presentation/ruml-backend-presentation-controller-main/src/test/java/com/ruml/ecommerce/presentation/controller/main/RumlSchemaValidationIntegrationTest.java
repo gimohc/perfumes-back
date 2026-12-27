@@ -37,7 +37,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         }
 )
 @AutoConfigureMockMvc
-@Testcontainers
+@Testcontainers(disabledWithoutDocker = true)
 class RumlSchemaValidationIntegrationTest {
 
     @Container
