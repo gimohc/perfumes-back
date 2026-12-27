@@ -1,13 +1,21 @@
 package com.ruml.ecommerce.core.order.usecase;
 
 import com.ruml.ecommerce.core.order.entity.OrderEntity;
+import com.ruml.ecommerce.core.order.entity.OrderItem;
 import com.ruml.ecommerce.core.order.factory.request.SubmitOrderRequest;
 import com.ruml.ecommerce.core.order.factory.request.SubmitOrderRequest.CartItemRequest;
+import com.ruml.ecommerce.core.order.factory.request.SubmitOrderRequest.CustomizationRequest;
 import com.ruml.ecommerce.core.order.factory.response.OrderResponse;
+import com.ruml.ecommerce.core.order.port.OrderCatalogPort;
+import com.ruml.ecommerce.core.order.port.OrderCatalogPort.CarFreshenerSnapshot;
+import com.ruml.ecommerce.core.order.port.OrderCatalogPort.OfferItemSnapshot;
+import com.ruml.ecommerce.core.order.port.OrderCatalogPort.OfferSnapshot;
 import com.ruml.ecommerce.core.order.port.OrderPort;
 import com.ruml.ecommerce.core.perfume.entity.PerfumeEntity;
+import com.ruml.ecommerce.core.perfume.entity.ProductVariantEntity;
 import com.ruml.ecommerce.core.perfume.identity.PerfumeId;
 import com.ruml.ecommerce.core.perfume.port.PerfumePort;
+import com.ruml.ecommerce.core.perfume.port.ProductVariantPort;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
@@ -25,6 +33,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
@@ -40,9 +49,19 @@ class DefaultSubmitOrderCommandTest {
     @Mock
     private PerfumePort perfumePort;
 
+    @Mock
+    private ProductVariantPort variantPort;
+
+    @Mock
+    private OrderCatalogPort catalogPort;
+
     @AfterEach
     void tearDown() {
         RequesterContextHolder.clearContext();
+    }
+
+    private DefaultSubmitOrderCommand command() {
+        return new DefaultSubmitOrderCommand(orderPort, perfumePort, variantPort, catalogPort);
     }
 
     @Test
@@ -53,10 +72,9 @@ class DefaultSubmitOrderCommandTest {
         when(perfumePort.findById(perfumeId)).thenReturn(Optional.of(perfume));
 
         RequesterContextHolder.setContext(new RequesterContext("buyer-a", Set.of("ROLE_CUSTOMER"), Locale.ENGLISH));
-        DefaultSubmitOrderCommand command = new DefaultSubmitOrderCommand(orderPort, perfumePort);
 
         SubmitOrderRequest request = new SubmitOrderRequest("spoofed-victim-id", List.of(new CartItemRequest("perfume-uuid-0001", 2)));
-        OrderResponse response = command.execute(request);
+        OrderResponse response = command().execute(request);
 
         ArgumentCaptor<OrderEntity> captor = ArgumentCaptor.forClass(OrderEntity.class);
         verify(orderPort).save(captor.capture());
@@ -70,14 +88,92 @@ class DefaultSubmitOrderCommandTest {
     }
 
     @Test
+    void resolvesVariantSkuAuthoritativePriceAndPersistsCustomization() {
+        ProductVariantEntity variant = new ProductVariantEntity(
+                "var-p1-50-amb", "perfume-uuid-0001", "50ml_amber", "RUML-OUD-50-AMB",
+                50, new BigDecimal("65.00"), 10, 2, 5, true);
+        when(variantPort.findById("var-p1-50-amb")).thenReturn(Optional.of(variant));
+        when(catalogPort.bottleExists("50ml_amber")).thenReturn(true);
+
+        CustomizationRequest custom = new CustomizationRequest(
+                "engraving-text", "Tariq", null, null, null, "50ml_amber");
+        CartItemRequest reqItem = new CartItemRequest(null, "var-p1-50-amb", null, null, 2, custom);
+        OrderResponse response = command().execute(new SubmitOrderRequest(null, List.of(reqItem)));
+
+        OrderItem savedItem = response.order().items().get(0);
+        assertEquals("var-p1-50-amb", savedItem.getVariantId());
+        assertEquals("RUML-OUD-50-AMB", savedItem.getSku());
+        assertEquals(0, new BigDecimal("65.00").compareTo(savedItem.getUnitPrice()));
+        assertNotNull(savedItem.getCustomization());
+        assertEquals("Tariq", savedItem.getCustomization().getEngravingText());
+        assertEquals("50ml_amber", savedItem.getCustomization().getBottleId());
+    }
+
+    @Test
+    void rejectsOutOfStockVariantWithOutOfStockCode() {
+        ProductVariantEntity variant = new ProductVariantEntity(
+                "var-oos", "perfume-uuid-0001", "collector_gold", "RUML-OUD-COL-GLD",
+                130, new BigDecimal("145.00"), 3, 3, 5, true);
+        when(variantPort.findById("var-oos")).thenReturn(Optional.of(variant));
+
+        CartItemRequest reqItem = new CartItemRequest(null, "var-oos", null, null, 1, null);
+        DomainException ex = assertThrows(DomainException.class,
+                () -> command().execute(new SubmitOrderRequest(null, List.of(reqItem))));
+        assertEquals("OUT_OF_STOCK", ex.getCode());
+        verifyNoInteractions(orderPort);
+    }
+
+    @Test
+    void resolvesCarFreshenerWithMoqAndCustomImages() {
+        when(catalogPort.findCarFreshenerById("cf_1"))
+                .thenReturn(Optional.of(new CarFreshenerSnapshot("cf_1", new BigDecimal("15.00"), 10, 50, true)));
+
+        CustomizationRequest custom = new CustomizationRequest(
+                "sticker", null, "https://cdn.ruml.jo/front.png", "/images/back.png", "top-center", null);
+        CartItemRequest tooFew = new CartItemRequest(null, null, "cf_1", null, 5, custom);
+        DomainException moqEx = assertThrows(DomainException.class,
+                () -> command().execute(new SubmitOrderRequest(null, List.of(tooFew))));
+        assertEquals("MOQ_NOT_MET", moqEx.getCode());
+
+        CartItemRequest valid = new CartItemRequest(null, null, "cf_1", null, 10, custom);
+        OrderResponse response = command().execute(new SubmitOrderRequest(null, List.of(valid)));
+        OrderItem item = response.order().items().get(0);
+        assertEquals("cf_1", item.getCarFreshenerId());
+        assertEquals("CF-cf_1", item.getSku());
+        assertEquals("top-center", item.getCustomization().getHolePosition());
+        assertEquals("https://cdn.ruml.jo/front.png", item.getCustomization().getFrontImageUrl());
+    }
+
+    @Test
+    void validatesBundleOfferComponentStock() {
+        when(catalogPort.findOfferById("bundle_duo"))
+                .thenReturn(Optional.of(new OfferSnapshot(
+                        "bundle_duo", new BigDecimal("95.00"), true,
+                        List.of(new OfferItemSnapshot("var-p1-100-obs", 2)))));
+        ProductVariantEntity variant = new ProductVariantEntity(
+                "var-p1-100-obs", "perfume-uuid-0001", "100ml_obsidian", "RUML-OUD-100-OBS",
+                100, new BigDecimal("95.00"), 3, 0, 5, true);
+        when(variantPort.findById("var-p1-100-obs")).thenReturn(Optional.of(variant));
+
+        CartItemRequest twoBundles = new CartItemRequest(null, null, null, "bundle_duo", 2, null);
+        DomainException ex = assertThrows(DomainException.class,
+                () -> command().execute(new SubmitOrderRequest(null, List.of(twoBundles))));
+        assertEquals("OUT_OF_STOCK", ex.getCode());
+
+        CartItemRequest oneBundle = new CartItemRequest(null, null, null, "bundle_duo", 1, null);
+        OrderResponse response = command().execute(new SubmitOrderRequest(null, List.of(oneBundle)));
+        assertEquals("bundle_duo", response.order().items().get(0).getOfferId());
+        assertEquals("OFFER-bundle_duo", response.order().items().get(0).getSku());
+    }
+
+    @Test
     void marksGuestOrderWhenUnauthenticatedAndIgnoresTamperedCustomerId() {
         PerfumeId perfumeId = new PerfumeId("perfume-uuid-0002");
         PerfumeEntity perfume = new PerfumeEntity(
                 perfumeId, "Nour", new BigDecimal("120.00"), null, null, null, 10);
         when(perfumePort.findById(perfumeId)).thenReturn(Optional.of(perfume));
 
-        DefaultSubmitOrderCommand command = new DefaultSubmitOrderCommand(orderPort, perfumePort);
-        OrderResponse response = command.execute(
+        OrderResponse response = command().execute(
                 new SubmitOrderRequest("victim-user", List.of(new CartItemRequest("perfume-uuid-0002", 1))));
 
         assertNotEquals("victim-user", response.order().customerId());
@@ -87,20 +183,17 @@ class DefaultSubmitOrderCommandTest {
     @Test
     void throwsPerfumeNotFoundWhenCatalogIdDoesNotExist() {
         when(perfumePort.findById(new PerfumeId("missing"))).thenReturn(Optional.empty());
-        DefaultSubmitOrderCommand command = new DefaultSubmitOrderCommand(orderPort, perfumePort);
 
         DomainException ex = assertThrows(DomainException.class,
-                () -> command.execute(new SubmitOrderRequest("c-1", List.of(new CartItemRequest("missing", 1)))));
+                () -> command().execute(new SubmitOrderRequest("c-1", List.of(new CartItemRequest("missing", 1)))));
         assertEquals("PERFUME_NOT_FOUND", ex.getCode());
         verifyNoInteractions(orderPort);
     }
 
     @Test
     void rejectsEmptyItemsAndNonPositiveQuantities() {
-        DefaultSubmitOrderCommand command = new DefaultSubmitOrderCommand(orderPort, perfumePort);
-
         DomainException emptyEx = assertThrows(DomainException.class,
-                () -> command.execute(new SubmitOrderRequest("c-1", List.of())));
+                () -> command().execute(new SubmitOrderRequest("c-1", List.of())));
         assertEquals("EMPTY_ORDER_ITEMS", emptyEx.getCode());
 
         PerfumeId perfumeId = new PerfumeId("perfume-uuid-0001");
@@ -109,7 +202,7 @@ class DefaultSubmitOrderCommandTest {
         when(perfumePort.findById(perfumeId)).thenReturn(Optional.of(perfume));
 
         assertThrows(IllegalArgumentException.class,
-                () -> command.execute(new SubmitOrderRequest("c-1", List.of(new CartItemRequest("perfume-uuid-0001", -1)))));
+                () -> command().execute(new SubmitOrderRequest("c-1", List.of(new CartItemRequest("perfume-uuid-0001", -1)))));
         verifyNoInteractions(orderPort);
     }
 }

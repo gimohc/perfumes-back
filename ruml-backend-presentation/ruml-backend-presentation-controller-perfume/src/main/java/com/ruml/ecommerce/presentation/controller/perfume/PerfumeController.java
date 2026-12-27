@@ -2,7 +2,9 @@ package com.ruml.ecommerce.presentation.controller.perfume;
 
 import com.ruml.ecommerce.core.perfume.dao.jpa.JpaPerfumeReadPortAdapter;
 import com.ruml.ecommerce.core.perfume.dao.jpa.PerfumeRepository;
+import com.ruml.ecommerce.core.perfume.dao.jpa.ProductVariantRepository;
 import com.ruml.ecommerce.core.perfume.entity.PerfumeEntity;
+import com.ruml.ecommerce.core.perfume.entity.ProductVariantEntity;
 import com.ruml.ecommerce.core.perfume.entity.readmodel.PerfumeReadModel;
 import com.ruml.ecommerce.core.perfume.entity.value.BottleVolume;
 import com.ruml.ecommerce.core.perfume.entity.value.Concentration;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -62,9 +65,11 @@ public class PerfumeController {
     }
 
     private final PerfumeRepository perfumeRepository;
+    private final ProductVariantRepository variantRepository;
 
-    public PerfumeController(PerfumeRepository perfumeRepository) {
+    public PerfumeController(PerfumeRepository perfumeRepository, ProductVariantRepository variantRepository) {
         this.perfumeRepository = perfumeRepository;
+        this.variantRepository = variantRepository;
     }
 
     @GetMapping
@@ -90,7 +95,11 @@ public class PerfumeController {
         boolean includeInactive = admin && ctx != null && ctx.isAdmin();
 
         Page<PerfumeEntity> result = perfumeRepository.search(normalizedQ, normalizedFamily, includeInactive, pageable);
-        return ResponseEntity.ok(PaginationMapper.toPageResult(result, JpaPerfumeReadPortAdapter::toReadModel));
+        Map<String, List<ProductVariantEntity>> variantsByPerfume = loadActiveVariants(result.getContent());
+        return ResponseEntity.ok(PaginationMapper.toPageResult(
+                result,
+                entity -> JpaPerfumeReadPortAdapter.toReadModel(
+                        entity, variantsByPerfume.getOrDefault(entity.getId().value(), List.of()))));
     }
 
     @GetMapping("/families")
@@ -115,7 +124,9 @@ public class PerfumeController {
     public ResponseEntity<PerfumeReadModel> getPerfume(@PathVariable String id) {
         PerfumeEntity entity = perfumeRepository.findById(new PerfumeId(id))
                 .orElseThrow(() -> new DomainException("PERFUME_NOT_FOUND", "Perfume not found"));
-        return ResponseEntity.ok(JpaPerfumeReadPortAdapter.toReadModel(entity));
+        List<ProductVariantEntity> variants =
+                variantRepository.findByPerfumeIdAndIsActiveTrueOrderByPriceJodAsc(entity.getId().value());
+        return ResponseEntity.ok(JpaPerfumeReadPortAdapter.toReadModel(entity, variants));
     }
 
     @PostMapping
@@ -205,7 +216,18 @@ public class PerfumeController {
                 request.bottlePrices()
         );
         PerfumeEntity saved = perfumeRepository.save(entity);
-        return ResponseEntity.ok(JpaPerfumeReadPortAdapter.toReadModel(saved));
+        List<ProductVariantEntity> variants =
+                variantRepository.findByPerfumeIdAndIsActiveTrueOrderByPriceJodAsc(saved.getId().value());
+        return ResponseEntity.ok(JpaPerfumeReadPortAdapter.toReadModel(saved, variants));
+    }
+
+    private Map<String, List<ProductVariantEntity>> loadActiveVariants(List<PerfumeEntity> perfumes) {
+        if (perfumes.isEmpty()) {
+            return Map.of();
+        }
+        List<String> ids = perfumes.stream().map(p -> p.getId().value()).toList();
+        return variantRepository.findByPerfumeIdInAndIsActiveTrueOrderByPriceJodAsc(ids).stream()
+                .collect(Collectors.groupingBy(ProductVariantEntity::getPerfumeId));
     }
 
     @DeleteMapping("/{id}")

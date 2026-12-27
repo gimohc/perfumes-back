@@ -177,8 +177,15 @@ public class AdminController {
                 continue;
             }
             for (OrderItem item : order.getItems()) {
-                salesByPerfume.merge(item.getPerfumeId(), (long) item.getQuantity(), Long::sum);
-                revenueByPerfume.merge(item.getPerfumeId(), item.getTotalPrice(), BigDecimal::add);
+                String key = item.getPerfumeId() != null ? item.getPerfumeId()
+                        : item.getVariantId() != null ? item.getVariantId()
+                        : item.getCarFreshenerId() != null ? item.getCarFreshenerId()
+                        : item.getOfferId();
+                if (key == null) {
+                    continue;
+                }
+                salesByPerfume.merge(key, (long) item.getQuantity(), Long::sum);
+                revenueByPerfume.merge(key, item.getTotalPrice(), BigDecimal::add);
             }
         }
         Map<String, String> nameById = perfumeRepository.findAll().stream()

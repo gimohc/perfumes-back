@@ -3,14 +3,14 @@ package com.ruml.ecommerce.core.order.entity;
 import com.ruml.ecommerce.core.shared.entity.Entity;
 import com.ruml.ecommerce.core.order.identity.OrderId;
 import jakarta.persistence.AttributeOverride;
-import jakarta.persistence.CollectionTable;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
-import jakarta.persistence.ElementCollection;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -36,8 +36,8 @@ public class OrderEntity implements Entity<OrderId> {
     @Column(name = "status", nullable = false, length = 50)
     private OrderStatus status;
 
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "order_items", joinColumns = @JoinColumn(name = "order_id"))
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "order_id", nullable = false)
     private List<OrderItem> items = new ArrayList<>();
 
     @Column(name = "subtotal", nullable = false, precision = 19, scale = 2)
