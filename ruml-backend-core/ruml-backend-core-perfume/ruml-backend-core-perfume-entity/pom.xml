@@ -18,6 +18,11 @@
         </dependency>
         <dependency>
             <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-shared-exception</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
             <artifactId>ruml-backend-core-perfume-identity</artifactId>
             <version>${project.version}</version>
         </dependency>

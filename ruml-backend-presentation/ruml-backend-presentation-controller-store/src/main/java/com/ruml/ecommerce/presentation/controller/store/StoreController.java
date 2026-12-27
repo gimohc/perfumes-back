@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import com.ruml.ecommerce.core.store.factory.request.GetStoreSettingsRequest;
 import com.ruml.ecommerce.core.store.factory.request.UpdateStoreSettingsRequest;
@@ -22,6 +23,8 @@ import com.ruml.ecommerce.core.store.usecase.UpdateStoreSettingsUseCase;
 @RequestMapping("/api/settings/store")
 public class StoreController {
 
+    public static final String DEFAULT_STORE_ID = "default-store";
+
     private final GetStoreSettingsUseCase getStoreSettingsUseCase;
     private final UpdateStoreSettingsUseCase updateStoreSettingsUseCase;
 
@@ -33,15 +36,23 @@ public class StoreController {
     @GetMapping
     @Operation(summary = "Get store settings")
     public ResponseEntity<GetStoreSettingsResponse> getStoreSettings() {
-        // Hardcoded store ID for single-store setup for now
-        GetStoreSettingsResponse response = getStoreSettingsUseCase.execute(new GetStoreSettingsRequest("default-store"));
+        GetStoreSettingsResponse response = getStoreSettingsUseCase.execute(new GetStoreSettingsRequest(DEFAULT_STORE_ID));
         return ResponseEntity.ok(response);
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "Update store settings")
     public ResponseEntity<UpdateStoreSettingsResponse> updateStoreSettings(@RequestBody UpdateStoreSettingsRequest request) {
-        UpdateStoreSettingsResponse response = updateStoreSettingsUseCase.execute(request);
+        UpdateStoreSettingsRequest sanitizedRequest = new UpdateStoreSettingsRequest(
+                DEFAULT_STORE_ID,
+                request.currency(),
+                request.minimumOrderQuantity(),
+                request.freeShippingThreshold(),
+                request.contactEmail(),
+                request.contactPhone()
+        );
+        UpdateStoreSettingsResponse response = updateStoreSettingsUseCase.execute(sanitizedRequest);
         return ResponseEntity.ok(response);
     }
 }

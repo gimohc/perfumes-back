@@ -48,11 +48,23 @@ public class OrderEntity implements Entity<OrderId> {
     }
 
     public OrderEntity(OrderId id, String customerId, List<OrderItem> items, BigDecimal taxRate) {
+        if (id == null) {
+            throw new IllegalArgumentException("Order ID must not be null");
+        }
+        if (customerId == null || customerId.isBlank()) {
+            throw new IllegalArgumentException("Customer ID must not be blank");
+        }
+        if (items == null || items.isEmpty()) {
+            throw new IllegalArgumentException("Order must contain at least one item");
+        }
+        if (taxRate == null || taxRate.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Tax rate must not be null or negative");
+        }
         this.id = id;
         this.customerId = customerId;
         this.status = OrderStatus.PENDING;
-        this.items = items;
-        this.subtotal = items.stream()
+        this.items = new ArrayList<>(items);
+        this.subtotal = this.items.stream()
                 .map(OrderItem::getTotalPrice)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         this.tax = this.subtotal.multiply(taxRate);

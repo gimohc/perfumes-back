@@ -19,6 +19,15 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.BAD_REQUEST.value(), result.getStatus());
         assertEquals("Test message", result.getDetail());
         assertEquals("https://api.rumlscents.com/errors/TEST_CODE", result.getType().toString());
+
+        assertEquals(HttpStatus.NOT_FOUND.value(),
+                handler.handleDomainException(new DomainException("PERFUME_NOT_FOUND", "Missing")).getStatus());
+        assertEquals(HttpStatus.NOT_FOUND.value(),
+                handler.handleDomainException(new DomainException("ORDER_NOT_FOUND", "Missing")).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN.value(),
+                handler.handleDomainException(new DomainException("FORBIDDEN", "Denied")).getStatus());
+        assertEquals(HttpStatus.UNAUTHORIZED.value(),
+                handler.handleDomainException(new DomainException("UNAUTHORIZED", "Auth required")).getStatus());
     }
 
     @Test

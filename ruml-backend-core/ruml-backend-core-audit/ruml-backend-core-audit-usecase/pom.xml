@@ -21,9 +21,14 @@
             <artifactId>ruml-backend-core-audit-entity</artifactId>
             <version>${project.version}</version>
         </dependency>
-            <dependency>
+        <dependency>
             <groupId>com.ruml.ecommerce</groupId>
             <artifactId>ruml-backend-core-audit-factory</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-audit-port</artifactId>
             <version>${project.version}</version>
         </dependency>
     </dependencies>

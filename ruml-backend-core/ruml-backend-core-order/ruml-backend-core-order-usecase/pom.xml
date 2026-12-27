@@ -18,12 +18,27 @@
         </dependency>
         <dependency>
             <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-shared-exception</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
             <artifactId>ruml-backend-core-order-entity</artifactId>
             <version>${project.version}</version>
         </dependency>
-            <dependency>
+        <dependency>
             <groupId>com.ruml.ecommerce</groupId>
             <artifactId>ruml-backend-core-order-factory</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-order-port</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-perfume-port</artifactId>
             <version>${project.version}</version>
         </dependency>
     </dependencies>

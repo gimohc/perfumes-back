@@ -11,6 +11,10 @@
     <artifactId>ruml-backend-core-order-factory</artifactId>
     
     <dependencies>
-
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-order-entity</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 </project>
