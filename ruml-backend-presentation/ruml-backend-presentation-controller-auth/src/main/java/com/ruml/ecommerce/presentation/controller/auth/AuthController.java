@@ -11,6 +11,10 @@ import com.ruml.ecommerce.core.auth.usecase.GetSessionUseCase;
 import com.ruml.ecommerce.core.auth.usecase.LoginUseCase;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,19 +26,38 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequestMapping("/api/auths")
 public class AuthController {
 
+    private static final String AUTH_COOKIE_NAME = "ruml_auth_token";
+
     private final LoginUseCase loginUseCase;
     private final GetSessionUseCase getSessionUseCase;
+    private final boolean cookieSecure;
+    private final long tokenExpirationMs;
 
-    public AuthController(LoginUseCase loginUseCase, GetSessionUseCase getSessionUseCase) {
+    public AuthController(
+            LoginUseCase loginUseCase,
+            GetSessionUseCase getSessionUseCase,
+            @Value("${security.cookie.secure:true}") boolean cookieSecure,
+            @Value("${security.jwt.expiration-ms:900000}") long tokenExpirationMs) {
         this.loginUseCase = loginUseCase;
         this.getSessionUseCase = getSessionUseCase;
+        this.cookieSecure = cookieSecure;
+        this.tokenExpirationMs = tokenExpirationMs;
     }
 
     @PostMapping("/login")
     @Operation(summary = "Login user")
     public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
         LoginResponse response = loginUseCase.execute(request);
-        return ResponseEntity.ok(response);
+        ResponseCookie cookie = ResponseCookie.from(AUTH_COOKIE_NAME, response.token())
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(Duration.ofMillis(tokenExpirationMs))
+                .build();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                .body(response);
     }
 
     @GetMapping("/session")

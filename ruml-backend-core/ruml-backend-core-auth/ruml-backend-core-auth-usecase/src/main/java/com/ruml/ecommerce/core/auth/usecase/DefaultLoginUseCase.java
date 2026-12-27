@@ -29,7 +29,7 @@ public class DefaultLoginUseCase implements LoginUseCase {
             throw new DomainException("INVALID_CREDENTIALS", "Invalid email or password");
         }
 
-        String token = tokenGenerator.generateToken(auth.getId().value());
+        String token = tokenGenerator.generateToken(auth.getId().value(), auth.getRole());
         return new LoginResponse(token);
     }
 }
