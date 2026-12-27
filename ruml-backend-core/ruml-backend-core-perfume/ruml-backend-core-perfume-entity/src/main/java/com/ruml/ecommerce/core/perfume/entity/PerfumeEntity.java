@@ -21,7 +21,6 @@ import org.hibernate.type.SqlTypes;
 import com.ruml.ecommerce.core.perfume.entity.value.BottleVolume;
 import com.ruml.ecommerce.core.perfume.entity.value.Concentration;
 import com.ruml.ecommerce.core.perfume.entity.value.ScentProfile;
-import com.ruml.ecommerce.core.shared.exception.DomainException;
 
 @jakarta.persistence.Entity
 @Table(name = "perfumes")
@@ -114,23 +113,6 @@ public class PerfumeEntity implements Entity<PerfumeId> {
     @Override
     public PerfumeId getId() {
         return id;
-    }
-
-    public void allocateStock(int quantity) {
-        if (quantity <= 0) {
-            throw new DomainException("INVALID_ALLOCATION", "Quantity must be positive");
-        }
-        if (this.stockQuantity < quantity) {
-            throw new DomainException("OUT_OF_STOCK", "Not enough stock to allocate " + quantity + " units");
-        }
-        this.stockQuantity -= quantity;
-    }
-
-    public void restock(int quantity) {
-        if (quantity <= 0) {
-            throw new DomainException("INVALID_RESTOCK", "Quantity must be positive");
-        }
-        this.stockQuantity += quantity;
     }
 
     @PrePersist

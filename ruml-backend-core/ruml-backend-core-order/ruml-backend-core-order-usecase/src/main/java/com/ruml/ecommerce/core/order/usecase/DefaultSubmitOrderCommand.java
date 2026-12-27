@@ -1,5 +1,7 @@
 package com.ruml.ecommerce.core.order.usecase;
 
+import com.ruml.ecommerce.core.inventory.usecase.InventoryService;
+import com.ruml.ecommerce.core.inventory.usecase.InventoryService.ReservationItem;
 import com.ruml.ecommerce.core.order.entity.OrderEntity;
 import com.ruml.ecommerce.core.order.entity.OrderItem;
 import com.ruml.ecommerce.core.order.entity.OrderItemCustomization;
@@ -24,10 +26,18 @@ import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.transaction.annotation.Transactional;
 
 public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
 
@@ -38,27 +48,82 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
     private final PerfumePort perfumePort;
     private final ProductVariantPort variantPort;
     private final OrderCatalogPort catalogPort;
+    private final InventoryService inventoryService;
 
     public DefaultSubmitOrderCommand(
             OrderPort orderPort,
             PerfumePort perfumePort,
             ProductVariantPort variantPort,
-            OrderCatalogPort catalogPort) {
+            OrderCatalogPort catalogPort,
+            InventoryService inventoryService) {
         this.orderPort = orderPort;
         this.perfumePort = perfumePort;
         this.variantPort = variantPort;
         this.catalogPort = catalogPort;
+        this.inventoryService = inventoryService;
     }
 
     @Override
+    @Transactional
     public OrderResponse execute(SubmitOrderRequest input) {
         if (input == null || input.items() == null || input.items().isEmpty()) {
             throw new DomainException("EMPTY_ORDER_ITEMS", "Order must contain at least one item");
         }
 
-        List<OrderItem> items = input.items().stream()
-                .map(this::resolveOrderItem)
-                .collect(Collectors.toList());
+        // Pre-resolve offers and collect all variant IDs in sorted ascending order BEFORE reading any
+        // ProductVariantEntity, so PostgreSQL row locks are acquired on the very first SELECT.
+        // This avoids stale Hibernate L1 cache versions and deadlocks across multi-SKU orders.
+        Map<String, OfferSnapshot> offerCache = new HashMap<>();
+        Map<Integer, String> matchedVariantIdByIndex = new HashMap<>();
+        Set<String> variantIdsToLock = new TreeSet<>();
+
+        for (int i = 0; i < input.items().size(); i++) {
+            CartItemRequest req = input.items().get(i);
+            if (req == null) {
+                throw new DomainException("INVALID_ORDER_ITEM", "Order item must not be null");
+            }
+            if (hasText(req.variantId())) {
+                variantIdsToLock.add(req.variantId().trim());
+            } else if (!hasText(req.carFreshenerId()) && hasText(req.offerId())) {
+                String offerId = req.offerId().trim();
+                OfferSnapshot offer = catalogPort.findOfferById(offerId)
+                        .filter(OfferSnapshot::isActive)
+                        .orElseThrow(() -> new DomainException(
+                                "OFFER_NOT_FOUND", "Offer not found: " + req.offerId()));
+                offerCache.put(offerId, offer);
+                if (offer.items() != null) {
+                    for (OfferItemSnapshot offerItem : offer.items()) {
+                        variantIdsToLock.add(offerItem.variantId());
+                    }
+                }
+            } else if (!hasText(req.carFreshenerId()) && hasText(req.perfumeId())) {
+                String bottleId = req.customization() != null ? req.customization().bottleId() : null;
+                if (hasText(bottleId)) {
+                    Optional<String> matchedId = variantPort.findActiveIdByPerfumeIdAndBottleId(
+                            req.perfumeId().trim(), bottleId.trim());
+                    if (matchedId.isPresent()) {
+                        matchedVariantIdByIndex.put(i, matchedId.get());
+                        variantIdsToLock.add(matchedId.get());
+                    }
+                }
+            }
+        }
+
+        Map<String, ProductVariantEntity> lockedVariants = variantIdsToLock.isEmpty()
+                ? Map.of()
+                : variantPort.findAllByIdInForUpdate(new ArrayList<>(variantIdsToLock)).stream()
+                        .collect(Collectors.toMap(ProductVariantEntity::getId, Function.identity()));
+
+        List<OrderItem> items = new ArrayList<>();
+        List<ReservationItem> reservations = new ArrayList<>();
+        for (int i = 0; i < input.items().size(); i++) {
+            items.add(resolveOrderItem(
+                    input.items().get(i),
+                    lockedVariants,
+                    offerCache,
+                    matchedVariantIdByIndex.get(i),
+                    reservations));
+        }
 
         String customerId = resolveCustomerId();
 
@@ -69,7 +134,16 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
                 TAX_RATE
         );
 
-        orderPort.save(order);
+        // Flush order row first inside the same transaction so inventory_movements FK references it.
+        // Any DomainException from reserveForOrder rolls back the entire transaction atomically.
+        orderPort.saveAndFlush(order);
+
+        if (!reservations.isEmpty()) {
+            List<ReservationItem> sortedItems = reservations.stream()
+                    .sorted(Comparator.comparing(ReservationItem::variantId))
+                    .toList();
+            inventoryService.reserveForOrder(order.getId().value(), sortedItems, customerId);
+        }
 
         OrderReadModel readModel = new OrderReadModel(
                 order.getId().value(),
@@ -83,22 +157,24 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
         return new OrderResponse(readModel);
     }
 
-    private OrderItem resolveOrderItem(CartItemRequest req) {
-        if (req == null) {
-            throw new DomainException("INVALID_ORDER_ITEM", "Order item must not be null");
-        }
+    private OrderItem resolveOrderItem(
+            CartItemRequest req,
+            Map<String, ProductVariantEntity> lockedVariants,
+            Map<String, OfferSnapshot> offerCache,
+            String matchedVariantId,
+            List<ReservationItem> reservations) {
         OrderItemCustomization customization = buildCustomization(req.customization());
 
         if (hasText(req.variantId())) {
-            ProductVariantEntity variant = variantPort.findById(req.variantId().trim())
+            String variantId = req.variantId().trim();
+            ProductVariantEntity variant = Optional.ofNullable(lockedVariants.get(variantId))
                     .filter(ProductVariantEntity::isActive)
                     .orElseThrow(() -> new DomainException(
                             "VARIANT_NOT_FOUND", "Variant not found: " + req.variantId()));
-            assertAvailableStock(variant.getAvailableStock(), req.quantity(), variant.getSku());
             if (customization == null) {
                 customization = new OrderItemCustomization(null, null, null, null, null, variant.getBottleId());
             }
-            return new OrderItem(
+            OrderItem item = new OrderItem(
                     variant.getPerfumeId(),
                     variant.getId(),
                     null,
@@ -107,6 +183,8 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
                     req.quantity(),
                     variant.getPriceJod(),
                     customization);
+            reservations.add(new ReservationItem(variant.getId(), req.quantity(), 1));
+            return item;
         }
 
         if (hasText(req.carFreshenerId())) {
@@ -132,21 +210,15 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
         }
 
         if (hasText(req.offerId())) {
-            OfferSnapshot offer = catalogPort.findOfferById(req.offerId().trim())
-                    .filter(OfferSnapshot::isActive)
-                    .orElseThrow(() -> new DomainException(
-                            "OFFER_NOT_FOUND", "Offer not found: " + req.offerId()));
-            if (offer.items() != null) {
-                for (OfferItemSnapshot offerItem : offer.items()) {
-                    ProductVariantEntity variant = variantPort.findById(offerItem.variantId())
-                            .filter(ProductVariantEntity::isActive)
-                            .orElseThrow(() -> new DomainException(
-                                    "VARIANT_NOT_FOUND", "Bundle variant not found: " + offerItem.variantId()));
-                    int required = Math.multiplyExact(offerItem.quantity(), req.quantity());
-                    assertAvailableStock(variant.getAvailableStock(), required, variant.getSku());
-                }
+            String offerId = req.offerId().trim();
+            OfferSnapshot offer = offerCache.get(offerId);
+            if (offer == null) {
+                offer = catalogPort.findOfferById(offerId)
+                        .filter(OfferSnapshot::isActive)
+                        .orElseThrow(() -> new DomainException(
+                                "OFFER_NOT_FOUND", "Offer not found: " + req.offerId()));
             }
-            return new OrderItem(
+            OrderItem item = new OrderItem(
                     null,
                     null,
                     null,
@@ -155,27 +227,37 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
                     req.quantity(),
                     offer.price(),
                     customization);
+            if (offer.items() != null) {
+                for (OfferItemSnapshot offerItem : offer.items()) {
+                    ProductVariantEntity variant = Optional.ofNullable(lockedVariants.get(offerItem.variantId()))
+                            .filter(ProductVariantEntity::isActive)
+                            .orElseThrow(() -> new DomainException(
+                                    "VARIANT_NOT_FOUND", "Bundle variant not found: " + offerItem.variantId()));
+                    int required = Math.multiplyExact(offerItem.quantity(), req.quantity());
+                    reservations.add(new ReservationItem(variant.getId(), required, 1));
+                }
+            }
+            return item;
         }
 
         if (hasText(req.perfumeId())) {
             String perfumeIdStr = req.perfumeId().trim();
-            String bottleId = customization != null ? customization.getBottleId() : null;
-            if (hasText(bottleId)) {
-                Optional<ProductVariantEntity> matchedVariant =
-                        variantPort.findActiveByPerfumeIdAndBottleId(perfumeIdStr, bottleId);
-                if (matchedVariant.isPresent()) {
-                    ProductVariantEntity variant = matchedVariant.get();
-                    assertAvailableStock(variant.getAvailableStock(), req.quantity(), variant.getSku());
-                    return new OrderItem(
-                            variant.getPerfumeId(),
-                            variant.getId(),
-                            null,
-                            null,
-                            variant.getSku(),
-                            req.quantity(),
-                            variant.getPriceJod(),
-                            customization);
-                }
+            if (hasText(matchedVariantId)) {
+                ProductVariantEntity variant = Optional.ofNullable(lockedVariants.get(matchedVariantId))
+                        .filter(ProductVariantEntity::isActive)
+                        .orElseThrow(() -> new DomainException(
+                                "VARIANT_NOT_FOUND", "Variant not found: " + matchedVariantId));
+                OrderItem item = new OrderItem(
+                        variant.getPerfumeId(),
+                        variant.getId(),
+                        null,
+                        null,
+                        variant.getSku(),
+                        req.quantity(),
+                        variant.getPriceJod(),
+                        customization);
+                reservations.add(new ReservationItem(variant.getId(), req.quantity(), 1));
+                return item;
             }
 
             PerfumeEntity perfume = perfumePort.findById(new PerfumeId(perfumeIdStr))

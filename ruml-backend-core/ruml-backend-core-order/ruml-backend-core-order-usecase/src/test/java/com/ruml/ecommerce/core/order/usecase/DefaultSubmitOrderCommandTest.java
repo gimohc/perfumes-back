@@ -1,7 +1,10 @@
 package com.ruml.ecommerce.core.order.usecase;
 
+import com.ruml.ecommerce.core.inventory.usecase.InventoryService;
+import com.ruml.ecommerce.core.inventory.usecase.InventoryService.ReservationItem;
 import com.ruml.ecommerce.core.order.entity.OrderEntity;
 import com.ruml.ecommerce.core.order.entity.OrderItem;
+import com.ruml.ecommerce.core.order.entity.OrderStatus;
 import com.ruml.ecommerce.core.order.factory.request.SubmitOrderRequest;
 import com.ruml.ecommerce.core.order.factory.request.SubmitOrderRequest.CartItemRequest;
 import com.ruml.ecommerce.core.order.factory.request.SubmitOrderRequest.CustomizationRequest;
@@ -36,6 +39,10 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -55,13 +62,16 @@ class DefaultSubmitOrderCommandTest {
     @Mock
     private OrderCatalogPort catalogPort;
 
+    @Mock
+    private InventoryService inventoryService;
+
     @AfterEach
     void tearDown() {
         RequesterContextHolder.clearContext();
     }
 
     private DefaultSubmitOrderCommand command() {
-        return new DefaultSubmitOrderCommand(orderPort, perfumePort, variantPort, catalogPort);
+        return new DefaultSubmitOrderCommand(orderPort, perfumePort, variantPort, catalogPort, inventoryService);
     }
 
     @Test
@@ -77,22 +87,25 @@ class DefaultSubmitOrderCommandTest {
         OrderResponse response = command().execute(request);
 
         ArgumentCaptor<OrderEntity> captor = ArgumentCaptor.forClass(OrderEntity.class);
-        verify(orderPort).save(captor.capture());
+        verify(orderPort).saveAndFlush(captor.capture());
         OrderEntity saved = captor.getValue();
 
         assertEquals("buyer-a", saved.getCustomerId());
         assertEquals("buyer-a", response.order().customerId());
+        assertEquals(OrderStatus.PENDING_PAYMENT, saved.getStatus());
+        assertNotNull(saved.getReservedUntil());
         assertEquals(0, new BigDecimal("95.00").compareTo(saved.getItems().get(0).getUnitPrice()));
         assertEquals(0, new BigDecimal("190.00").compareTo(saved.getSubtotal()));
         assertEquals(0, new BigDecimal("218.50").compareTo(saved.getTotal()));
+        verifyNoInteractions(inventoryService);
     }
 
     @Test
-    void resolvesVariantSkuAuthoritativePriceAndPersistsCustomization() {
+    void resolvesVariantSkuAuthoritativePriceAndReservesInventory() {
         ProductVariantEntity variant = new ProductVariantEntity(
                 "var-p1-50-amb", "perfume-uuid-0001", "50ml_amber", "RUML-OUD-50-AMB",
                 50, new BigDecimal("65.00"), 10, 2, 5, true);
-        when(variantPort.findById("var-p1-50-amb")).thenReturn(Optional.of(variant));
+        when(variantPort.findAllByIdInForUpdate(List.of("var-p1-50-amb"))).thenReturn(List.of(variant));
         when(catalogPort.bottleExists("50ml_amber")).thenReturn(true);
 
         CustomizationRequest custom = new CustomizationRequest(
@@ -107,20 +120,26 @@ class DefaultSubmitOrderCommandTest {
         assertNotNull(savedItem.getCustomization());
         assertEquals("Tariq", savedItem.getCustomization().getEngravingText());
         assertEquals("50ml_amber", savedItem.getCustomization().getBottleId());
+
+        verify(inventoryService).reserveForOrder(
+                eq(response.order().orderId()),
+                eq(List.of(new ReservationItem("var-p1-50-amb", 2, 1))),
+                any());
     }
 
     @Test
-    void rejectsOutOfStockVariantWithOutOfStockCode() {
+    void propagatesOutOfStockFromInventoryService() {
         ProductVariantEntity variant = new ProductVariantEntity(
                 "var-oos", "perfume-uuid-0001", "collector_gold", "RUML-OUD-COL-GLD",
                 130, new BigDecimal("145.00"), 3, 3, 5, true);
-        when(variantPort.findById("var-oos")).thenReturn(Optional.of(variant));
+        when(variantPort.findAllByIdInForUpdate(List.of("var-oos"))).thenReturn(List.of(variant));
+        doThrow(new DomainException("OUT_OF_STOCK", "Insufficient stock"))
+                .when(inventoryService).reserveForOrder(any(), anyList(), any());
 
         CartItemRequest reqItem = new CartItemRequest(null, "var-oos", null, null, 1, null);
         DomainException ex = assertThrows(DomainException.class,
                 () -> command().execute(new SubmitOrderRequest(null, List.of(reqItem))));
         assertEquals("OUT_OF_STOCK", ex.getCode());
-        verifyNoInteractions(orderPort);
     }
 
     @Test
@@ -145,25 +164,33 @@ class DefaultSubmitOrderCommandTest {
     }
 
     @Test
-    void validatesBundleOfferComponentStock() {
+    void passesBundleOfferComponentVariantsSortedToInventoryService() {
         when(catalogPort.findOfferById("bundle_duo"))
                 .thenReturn(Optional.of(new OfferSnapshot(
                         "bundle_duo", new BigDecimal("95.00"), true,
-                        List.of(new OfferItemSnapshot("var-p1-100-obs", 2)))));
-        ProductVariantEntity variant = new ProductVariantEntity(
-                "var-p1-100-obs", "perfume-uuid-0001", "100ml_obsidian", "RUML-OUD-100-OBS",
-                100, new BigDecimal("95.00"), 3, 0, 5, true);
-        when(variantPort.findById("var-p1-100-obs")).thenReturn(Optional.of(variant));
-
-        CartItemRequest twoBundles = new CartItemRequest(null, null, null, "bundle_duo", 2, null);
-        DomainException ex = assertThrows(DomainException.class,
-                () -> command().execute(new SubmitOrderRequest(null, List.of(twoBundles))));
-        assertEquals("OUT_OF_STOCK", ex.getCode());
+                        List.of(
+                                new OfferItemSnapshot("var-z", 1),
+                                new OfferItemSnapshot("var-a", 2)))));
+        ProductVariantEntity varZ = new ProductVariantEntity(
+                "var-z", "perfume-uuid-0001", "100ml_obsidian", "SKU-Z",
+                100, new BigDecimal("95.00"), 5, 0, 5, true);
+        ProductVariantEntity varA = new ProductVariantEntity(
+                "var-a", "perfume-uuid-0001", "50ml_amber", "SKU-A",
+                50, new BigDecimal("65.00"), 5, 0, 5, true);
+        when(variantPort.findAllByIdInForUpdate(List.of("var-a", "var-z")))
+                .thenReturn(List.of(varA, varZ));
 
         CartItemRequest oneBundle = new CartItemRequest(null, null, null, "bundle_duo", 1, null);
         OrderResponse response = command().execute(new SubmitOrderRequest(null, List.of(oneBundle)));
         assertEquals("bundle_duo", response.order().items().get(0).getOfferId());
         assertEquals("OFFER-bundle_duo", response.order().items().get(0).getSku());
+
+        verify(inventoryService).reserveForOrder(
+                eq(response.order().orderId()),
+                eq(List.of(
+                        new ReservationItem("var-a", 2, 1),
+                        new ReservationItem("var-z", 1, 1))),
+                any());
     }
 
     @Test

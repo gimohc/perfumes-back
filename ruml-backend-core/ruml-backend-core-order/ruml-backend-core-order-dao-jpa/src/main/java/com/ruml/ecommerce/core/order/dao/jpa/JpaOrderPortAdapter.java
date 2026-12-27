@@ -21,6 +21,11 @@ public class JpaOrderPortAdapter implements OrderPort {
     }
 
     @Override
+    public void saveAndFlush(OrderEntity order) {
+        repository.saveAndFlush(order);
+    }
+
+    @Override
     public Optional<OrderEntity> findById(OrderId id) {
         return repository.findById(id);
     }

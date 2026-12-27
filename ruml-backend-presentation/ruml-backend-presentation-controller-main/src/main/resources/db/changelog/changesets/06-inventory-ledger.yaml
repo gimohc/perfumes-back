@@ -1,0 +1,149 @@
+databaseChangeLog:
+  - changeSet:
+      id: 06-ensure-version-on-product-variants
+      author: antigravity
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: product_variants
+                columnName: version
+      changes:
+        - addColumn:
+            tableName: product_variants
+            columns:
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 06-ensure-version-on-inventory-items
+      author: antigravity
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: inventory_items
+                columnName: version
+      changes:
+        - addColumn:
+            tableName: inventory_items
+            columns:
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 06-add-orders-reserved-until
+      author: antigravity
+      changes:
+        - addColumn:
+            tableName: orders
+            columns:
+              - column:
+                  name: reserved_until
+                  type: timestamptz
+
+        - createIndex:
+            indexName: idx_orders_status_reserved_until
+            tableName: orders
+            columns:
+              - column:
+                  name: status
+              - column:
+                  name: reserved_until
+
+  - changeSet:
+      id: 06-create-inventory-movements
+      author: antigravity
+      changes:
+        - createTable:
+            tableName: inventory_movements
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: variant_id
+                  type: varchar(255)
+              - column:
+                  name: order_id
+                  type: varchar(255)
+              - column:
+                  name: delta
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: type
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reason
+                  type: varchar(500)
+              - column:
+                  name: actor_id
+                  type: varchar(255)
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+
+        - addForeignKeyConstraint:
+            baseTableName: inventory_movements
+            baseColumnNames: variant_id
+            referencedTableName: product_variants
+            referencedColumnNames: id
+            constraintName: fk_inventory_movements_variant
+
+        - addForeignKeyConstraint:
+            baseTableName: inventory_movements
+            baseColumnNames: order_id
+            referencedTableName: orders
+            referencedColumnNames: id
+            constraintName: fk_inventory_movements_order
+            onDelete: SET NULL
+
+        - createIndex:
+            indexName: idx_inventory_movements_variant_id
+            tableName: inventory_movements
+            columns:
+              - column:
+                  name: variant_id
+
+        - createIndex:
+            indexName: idx_inventory_movements_order_id
+            tableName: inventory_movements
+            columns:
+              - column:
+                  name: order_id
+
+        - createIndex:
+            indexName: idx_inventory_movements_type_created_at
+            tableName: inventory_movements
+            columns:
+              - column:
+                  name: type
+              - column:
+                  name: created_at
+
+        - sql:
+            sql: >
+              ALTER TABLE inventory_movements
+                ADD CONSTRAINT chk_inventory_movements_type
+                CHECK (type IN ('RESERVE', 'DEDUCT', 'RELEASE', 'RESTOCK', 'ADMIN_ADJUST'));
+              CREATE UNIQUE INDEX uq_inventory_movements_order_variant_type
+                ON inventory_movements (order_id, variant_id, type)
+                WHERE order_id IS NOT NULL AND variant_id IS NOT NULL;
