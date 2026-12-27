@@ -7,6 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class OrderItemAndEntityTest {
@@ -25,10 +26,38 @@ class OrderItemAndEntityTest {
     @Test
     void orderItemAcceptsValidBoundsAndComputesTotal() {
         OrderItem minItem = new OrderItem("p-1", 1, new BigDecimal("95.00"));
+        assertNotNull(minItem.getId());
         assertEquals(new BigDecimal("95.00"), minItem.getTotalPrice());
 
         OrderItem maxItem = new OrderItem("p-2", 1000, new BigDecimal("10.50"));
         assertEquals(0, new BigDecimal("10500.00").compareTo(maxItem.getTotalPrice()));
+    }
+
+    @Test
+    void orderItemSupportsVariantAndCustomizationValidation() {
+        OrderItemCustomization custom = new OrderItemCustomization(
+                "engraving-text",
+                "For Ahmad",
+                "https://cdn.ruml.jo/logo.png",
+                "/images/back.png",
+                "top-center",
+                "100ml_obsidian");
+        OrderItem item = new OrderItem(
+                "perfume-1", "var-1", null, null, "RUML-OUD-100-OBS",
+                2, new BigDecimal("95.00"), custom);
+
+        assertEquals("var-1", item.getVariantId());
+        assertEquals("RUML-OUD-100-OBS", item.getSku());
+        assertEquals("For Ahmad", item.getCustomization().getEngravingText());
+
+        assertThrows(IllegalArgumentException.class, () -> new OrderItemCustomization(
+                "engraving-text", "1234567890123456789012345", null, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> new OrderItemCustomization(
+                "sticker", null, "javascript:alert(1)", null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> new OrderItemCustomization(
+                "sticker", null, "http://insecure.example/img.png", null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> new OrderItemCustomization(
+                "sticker", null, null, "//evil.example/img.png", null, null));
     }
 
     @Test

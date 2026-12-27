@@ -1,0 +1,334 @@
+databaseChangeLog:
+  - changeSet:
+      id: 05-create-product-variants
+      author: antigravity
+      changes:
+        - createTable:
+            tableName: product_variants
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: perfume_id
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: bottle_id
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sku
+                  type: varchar(128)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_product_variants_sku
+              - column:
+                  name: volume_ml
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: price_jod
+                  type: decimal(19, 2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: stock_quantity
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reserved_quantity
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: low_stock_threshold
+                  type: int
+                  defaultValueNumeric: 5
+                  constraints:
+                    nullable: false
+              - column:
+                  name: is_active
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+
+        - addForeignKeyConstraint:
+            baseTableName: product_variants
+            baseColumnNames: perfume_id
+            referencedTableName: perfumes
+            referencedColumnNames: id
+            constraintName: fk_product_variants_perfume
+            onDelete: CASCADE
+
+        - addForeignKeyConstraint:
+            baseTableName: product_variants
+            baseColumnNames: bottle_id
+            referencedTableName: bottles
+            referencedColumnNames: id
+            constraintName: fk_product_variants_bottle
+
+        - createIndex:
+            indexName: idx_product_variants_perfume_id
+            tableName: product_variants
+            columns:
+              - column:
+                  name: perfume_id
+
+        - createIndex:
+            indexName: idx_product_variants_bottle_id
+            tableName: product_variants
+            columns:
+              - column:
+                  name: bottle_id
+
+        - createIndex:
+            indexName: idx_product_variants_is_active
+            tableName: product_variants
+            columns:
+              - column:
+                  name: is_active
+
+        - sql:
+            sql: >
+              ALTER TABLE product_variants
+                ADD CONSTRAINT chk_product_variants_volume_positive CHECK (volume_ml > 0),
+                ADD CONSTRAINT chk_product_variants_price_non_negative CHECK (price_jod >= 0),
+                ADD CONSTRAINT chk_product_variants_stock_non_negative CHECK (stock_quantity >= 0),
+                ADD CONSTRAINT chk_product_variants_reserved_non_negative CHECK (reserved_quantity >= 0),
+                ADD CONSTRAINT chk_product_variants_reserved_lte_stock CHECK (reserved_quantity <= stock_quantity),
+                ADD CONSTRAINT chk_product_variants_low_stock_non_negative CHECK (low_stock_threshold >= 0);
+
+  - changeSet:
+      id: 05-create-offer-items
+      author: antigravity
+      changes:
+        - createTable:
+            tableName: offer_items
+            columns:
+              - column:
+                  name: offer_id
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: variant_id
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: quantity
+                  type: int
+                  constraints:
+                    nullable: false
+
+        - addPrimaryKey:
+            tableName: offer_items
+            columnNames: offer_id, variant_id
+            constraintName: pk_offer_items
+
+        - addForeignKeyConstraint:
+            baseTableName: offer_items
+            baseColumnNames: offer_id
+            referencedTableName: offers
+            referencedColumnNames: id
+            constraintName: fk_offer_items_offer
+            onDelete: CASCADE
+
+        - addForeignKeyConstraint:
+            baseTableName: offer_items
+            baseColumnNames: variant_id
+            referencedTableName: product_variants
+            referencedColumnNames: id
+            constraintName: fk_offer_items_variant
+            onDelete: CASCADE
+
+        - createIndex:
+            indexName: idx_offer_items_variant_id
+            tableName: offer_items
+            columns:
+              - column:
+                  name: variant_id
+
+        - sql:
+            sql: >
+              ALTER TABLE offer_items
+                ADD CONSTRAINT chk_offer_items_quantity_positive CHECK (quantity > 0);
+
+  - changeSet:
+      id: 05-expand-order-items-and-customizations
+      author: antigravity
+      changes:
+        - addColumn:
+            tableName: order_items
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+              - column:
+                  name: variant_id
+                  type: varchar(255)
+              - column:
+                  name: car_freshener_id
+                  type: varchar(255)
+              - column:
+                  name: offer_id
+                  type: varchar(255)
+              - column:
+                  name: sku
+                  type: varchar(128)
+
+        - sql:
+            sql: UPDATE order_items SET id = gen_random_uuid()::text WHERE id IS NULL;
+
+        - addNotNullConstraint:
+            tableName: order_items
+            columnName: id
+            columnDataType: varchar(255)
+
+        - addPrimaryKey:
+            tableName: order_items
+            columnNames: id
+            constraintName: pk_order_items
+
+        - dropNotNullConstraint:
+            tableName: order_items
+            columnName: perfume_id
+            columnDataType: varchar(255)
+
+        - addForeignKeyConstraint:
+            baseTableName: order_items
+            baseColumnNames: variant_id
+            referencedTableName: product_variants
+            referencedColumnNames: id
+            constraintName: fk_order_items_variant
+
+        - addForeignKeyConstraint:
+            baseTableName: order_items
+            baseColumnNames: car_freshener_id
+            referencedTableName: car_fresheners
+            referencedColumnNames: id
+            constraintName: fk_order_items_car_freshener
+
+        - addForeignKeyConstraint:
+            baseTableName: order_items
+            baseColumnNames: offer_id
+            referencedTableName: offers
+            referencedColumnNames: id
+            constraintName: fk_order_items_offer
+
+        - createIndex:
+            indexName: idx_order_items_variant_id
+            tableName: order_items
+            columns:
+              - column:
+                  name: variant_id
+
+        - createIndex:
+            indexName: idx_order_items_car_freshener_id
+            tableName: order_items
+            columns:
+              - column:
+                  name: car_freshener_id
+
+        - createIndex:
+            indexName: idx_order_items_offer_id
+            tableName: order_items
+            columns:
+              - column:
+                  name: offer_id
+
+        - createTable:
+            tableName: order_item_customizations
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: order_item_id
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: decoration_type
+                  type: varchar(100)
+              - column:
+                  name: engraving_text
+                  type: varchar(24)
+              - column:
+                  name: front_image_url
+                  type: varchar(1024)
+              - column:
+                  name: back_image_url
+                  type: varchar(1024)
+              - column:
+                  name: hole_position
+                  type: varchar(50)
+              - column:
+                  name: bottle_id
+                  type: varchar(255)
+
+        - addForeignKeyConstraint:
+            baseTableName: order_item_customizations
+            baseColumnNames: order_item_id
+            referencedTableName: order_items
+            referencedColumnNames: id
+            constraintName: fk_order_item_customizations_order_item
+            onDelete: CASCADE
+
+        - addForeignKeyConstraint:
+            baseTableName: order_item_customizations
+            baseColumnNames: bottle_id
+            referencedTableName: bottles
+            referencedColumnNames: id
+            constraintName: fk_order_item_customizations_bottle
+
+        - createIndex:
+            indexName: idx_order_item_customizations_order_item_id
+            tableName: order_item_customizations
+            columns:
+              - column:
+                  name: order_item_id
+
+  - changeSet:
+      id: 05-seed-variants-and-offer-items
+      author: antigravity
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO product_variants (id, perfume_id, bottle_id, sku, volume_ml, price_jod, stock_quantity, reserved_quantity, low_stock_threshold, is_active, version)
+              VALUES
+                ('var-p1-100-obs', 'perfume-uuid-0001', '100ml_obsidian', 'RUML-OUD-100-OBS', 100, 95.00, 100, 0, 5, true, 0),
+                ('var-p1-50-amb', 'perfume-uuid-0001', '50ml_amber', 'RUML-OUD-50-AMB', 50, 65.00, 40, 0, 5, true, 0),
+                ('var-p1-col-gld', 'perfume-uuid-0001', 'collector_gold', 'RUML-OUD-COL-GLD', 130, 145.00, 3, 0, 5, true, 0),
+                ('var-p2-100-obs', 'perfume-uuid-0002', '100ml_obsidian', 'RUML-NOUR-100-OBS', 100, 120.00, 50, 0, 5, true, 0),
+                ('var-p2-50-amb', 'perfume-uuid-0002', '50ml_amber', 'RUML-NOUR-50-AMB', 50, 80.00, 30, 0, 5, true, 0),
+                ('var-p2-col-gld', 'perfume-uuid-0002', 'collector_gold', 'RUML-NOUR-COL-GLD', 130, 165.00, 10, 0, 5, true, 0)
+              ON CONFLICT (id) DO NOTHING;
+
+              INSERT INTO offer_items (offer_id, variant_id, quantity)
+              VALUES
+                ('bundle_duo', 'var-p1-100-obs', 1),
+                ('bundle_wedding', 'var-p1-100-obs', 2),
+                ('bundle_wedding', 'var-p2-100-obs', 1)
+              ON CONFLICT (offer_id, variant_id) DO NOTHING;

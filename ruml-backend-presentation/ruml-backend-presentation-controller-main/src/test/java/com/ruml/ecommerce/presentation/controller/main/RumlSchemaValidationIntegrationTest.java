@@ -89,6 +89,16 @@ class RumlSchemaValidationIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.families").isArray());
 
+        mockMvc.perform(get("/api/perfumes/perfume-uuid-0001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.variants").isArray())
+                .andExpect(jsonPath("$.variants.length()").value(3))
+                .andExpect(jsonPath("$.variants[0].sku").isNotEmpty())
+                .andExpect(jsonPath("$.variants[0].volumeMl").isNumber())
+                .andExpect(jsonPath("$.variants[0].priceJod").isNumber())
+                .andExpect(jsonPath("$.variants[0].availableStock").isNumber())
+                .andExpect(jsonPath("$.variants[0].stockStatus").isNotEmpty());
+
         mockMvc.perform(get("/api/bottles"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].titleEn").isNotEmpty())

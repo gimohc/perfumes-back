@@ -30,6 +30,7 @@ import com.ruml.ecommerce.core.inventory.usecase.ReserveStockUseCase;
 import com.ruml.ecommerce.core.inventory.usecase.impl.DefaultDeductStockUseCase;
 import com.ruml.ecommerce.core.inventory.usecase.impl.DefaultReleaseStockUseCase;
 import com.ruml.ecommerce.core.inventory.usecase.impl.DefaultReserveStockUseCase;
+import com.ruml.ecommerce.core.order.port.OrderCatalogPort;
 import com.ruml.ecommerce.core.order.port.OrderPort;
 import com.ruml.ecommerce.core.order.port.OrderReadPort;
 import com.ruml.ecommerce.core.order.usecase.DefaultGetOrderByIdQuery;
@@ -40,6 +41,7 @@ import com.ruml.ecommerce.core.order.usecase.ListOrdersQuery;
 import com.ruml.ecommerce.core.order.usecase.SubmitOrderCommand;
 import com.ruml.ecommerce.core.perfume.port.PerfumePort;
 import com.ruml.ecommerce.core.perfume.port.PerfumeReadPort;
+import com.ruml.ecommerce.core.perfume.port.ProductVariantPort;
 import com.ruml.ecommerce.core.perfume.usecase.CreatePerfumeUseCase;
 import com.ruml.ecommerce.core.perfume.usecase.DefaultGetPerfumeDetailsQuery;
 import com.ruml.ecommerce.core.perfume.usecase.DefaultListPerfumesQuery;
@@ -222,10 +224,12 @@ public class UseCaseConfiguration {
     public SubmitOrderCommand submitOrderCommand(
             OrderPort orderPort,
             PerfumePort perfumePort,
+            ProductVariantPort productVariantPort,
+            OrderCatalogPort orderCatalogPort,
             PlatformTransactionManager txManager) {
         return txProxy(
                 SubmitOrderCommand.class,
-                new DefaultSubmitOrderCommand(orderPort, perfumePort),
+                new DefaultSubmitOrderCommand(orderPort, perfumePort, productVariantPort, orderCatalogPort),
                 txManager,
                 false);
     }
