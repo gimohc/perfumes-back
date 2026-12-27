@@ -22,7 +22,9 @@ public class DefaultSubmitContactFormUseCase implements SubmitContactFormUseCase
             new SupportId(java.util.UUID.randomUUID().toString()),
             request.senderEmail(),
             request.subject(),
-            request.messageBody()
+            request.messageBody(),
+            request.name(),
+            request.phone()
         );
         
         ContactMessageEntity saved = supportPort.save(message);
@@ -31,7 +33,12 @@ public class DefaultSubmitContactFormUseCase implements SubmitContactFormUseCase
             saved.getSenderEmail(),
             saved.getSubject(),
             saved.getMessageBody(),
-            saved.isReplied()
+            saved.isReplied(),
+            saved.getName(),
+            saved.getPhone(),
+            saved.getReplyBody(),
+            saved.getRepliedAt(),
+            saved.getCreatedAt()
         );
         
         return new SubmitContactFormResponse(readModel);

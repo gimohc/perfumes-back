@@ -1,0 +1,903 @@
+databaseChangeLog:
+  - changeSet:
+      id: 04-expand-existing-tables
+      author: antigravity
+      changes:
+        - addColumn:
+            tableName: auths
+            columns:
+              - column:
+                  name: name
+                  type: varchar(255)
+              - column:
+                  name: phone
+                  type: varchar(50)
+              - column:
+                  name: email_verified
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: verification_token
+                  type: varchar(255)
+              - column:
+                  name: reset_token
+                  type: varchar(255)
+              - column:
+                  name: reset_token_expires_at
+                  type: timestamptz
+
+        - createIndex:
+            indexName: idx_auths_verification_token
+            tableName: auths
+            columns:
+              - column:
+                  name: verification_token
+
+        - createIndex:
+            indexName: idx_auths_reset_token
+            tableName: auths
+            columns:
+              - column:
+                  name: reset_token
+
+        - addColumn:
+            tableName: perfumes
+            columns:
+              - column:
+                  name: title_en
+                  type: varchar(255)
+              - column:
+                  name: title_ar
+                  type: varchar(255)
+              - column:
+                  name: subtitle_en
+                  type: varchar(500)
+              - column:
+                  name: subtitle_ar
+                  type: varchar(500)
+              - column:
+                  name: family
+                  type: varchar(100)
+              - column:
+                  name: image_url
+                  type: varchar(1024)
+              - column:
+                  name: longevity
+                  type: varchar(100)
+              - column:
+                  name: sillage
+                  type: varchar(100)
+              - column:
+                  name: is_active
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rating
+                  type: decimal(3, 2)
+                  defaultValueNumeric: 0.00
+                  constraints:
+                    nullable: false
+              - column:
+                  name: review_count
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: bottle_prices
+                  type: jsonb
+
+        - createIndex:
+            indexName: idx_perfumes_family
+            tableName: perfumes
+            columns:
+              - column:
+                  name: family
+
+        - createIndex:
+            indexName: idx_perfumes_is_active
+            tableName: perfumes
+            columns:
+              - column:
+                  name: is_active
+
+        - addColumn:
+            tableName: stores
+            columns:
+              - column:
+                  name: address_en
+                  type: varchar(500)
+              - column:
+                  name: address_ar
+                  type: varchar(500)
+              - column:
+                  name: delivery_fees
+                  type: jsonb
+              - column:
+                  name: working_hours
+                  type: jsonb
+              - column:
+                  name: holidays
+                  type: jsonb
+              - column:
+                  name: cliq_alias
+                  type: varchar(100)
+              - column:
+                  name: cliq_bank_en
+                  type: varchar(255)
+              - column:
+                  name: cliq_bank_ar
+                  type: varchar(255)
+              - column:
+                  name: car_freshener_moq
+                  type: int
+                  defaultValueNumeric: 10
+                  constraints:
+                    nullable: false
+              - column:
+                  name: b2b_moq
+                  type: int
+                  defaultValueNumeric: 50
+                  constraints:
+                    nullable: false
+              - column:
+                  name: freshener_prices
+                  type: jsonb
+
+        - addColumn:
+            tableName: contact_messages
+            columns:
+              - column:
+                  name: name
+                  type: varchar(255)
+              - column:
+                  name: phone
+                  type: varchar(50)
+              - column:
+                  name: reply_body
+                  type: text
+              - column:
+                  name: replied_at
+                  type: timestamptz
+
+  - changeSet:
+      id: 04-create-storefront-tables
+      author: antigravity
+      changes:
+        - createTable:
+            tableName: bottles
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: title_en
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title_ar
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: capacity_en
+                  type: varchar(100)
+              - column:
+                  name: variant_en
+                  type: varchar(255)
+              - column:
+                  name: variant_ar
+                  type: varchar(255)
+              - column:
+                  name: sub_en
+                  type: varchar(500)
+              - column:
+                  name: sub_ar
+                  type: varchar(500)
+              - column:
+                  name: image_url
+                  type: varchar(1024)
+              - column:
+                  name: price
+                  type: decimal(19, 2)
+                  defaultValueNumeric: 0.00
+                  constraints:
+                    nullable: false
+              - column:
+                  name: stock_quantity
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: is_active
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+
+        - createTable:
+            tableName: car_fresheners
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: title_en
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title_ar
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: scent_id
+                  type: varchar(255)
+              - column:
+                  name: logo_url
+                  type: varchar(1024)
+              - column:
+                  name: default_text
+                  type: varchar(255)
+              - column:
+                  name: price
+                  type: decimal(19, 2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: moq
+                  type: int
+                  defaultValueNumeric: 1
+                  constraints:
+                    nullable: false
+              - column:
+                  name: stock_quantity
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: is_active
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+
+        - createTable:
+            tableName: scent_notes
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name_en
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name_ar
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: category
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: family
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description_en
+                  type: text
+              - column:
+                  name: description_ar
+                  type: text
+              - column:
+                  name: intensity
+                  type: int
+                  defaultValueNumeric: 5
+                  constraints:
+                    nullable: false
+              - column:
+                  name: warmth
+                  type: int
+                  defaultValueNumeric: 5
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sweetness
+                  type: int
+                  defaultValueNumeric: 5
+                  constraints:
+                    nullable: false
+              - column:
+                  name: longevity
+                  type: int
+                  defaultValueNumeric: 5
+                  constraints:
+                    nullable: false
+              - column:
+                  name: image_url
+                  type: varchar(1024)
+              - column:
+                  name: is_active
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+
+        - createTable:
+            tableName: offers
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: title_en
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title_ar
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: subtitle_en
+                  type: varchar(500)
+              - column:
+                  name: subtitle_ar
+                  type: varchar(500)
+              - column:
+                  name: price
+                  type: decimal(19, 2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: original_price
+                  type: decimal(19, 2)
+              - column:
+                  name: savings
+                  type: decimal(19, 2)
+              - column:
+                  name: image_url
+                  type: varchar(1024)
+              - column:
+                  name: features_en
+                  type: jsonb
+              - column:
+                  name: features_ar
+                  type: jsonb
+              - column:
+                  name: is_active
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+
+        - createTable:
+            tableName: reviews
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: perfume_id
+                  type: varchar(255)
+              - column:
+                  name: author_name
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: author_ar
+                  type: varchar(255)
+              - column:
+                  name: governorate_en
+                  type: varchar(255)
+              - column:
+                  name: governorate_ar
+                  type: varchar(255)
+              - column:
+                  name: rating
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: comment_en
+                  type: text
+                  constraints:
+                    nullable: false
+              - column:
+                  name: comment_ar
+                  type: text
+              - column:
+                  name: signature_blend
+                  type: varchar(255)
+              - column:
+                  name: verified
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(50)
+                  defaultValue: "APPROVED"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+
+        - addForeignKeyConstraint:
+            baseTableName: reviews
+            baseColumnNames: perfume_id
+            referencedTableName: perfumes
+            referencedColumnNames: id
+            constraintName: fk_reviews_perfume
+            onDelete: SET NULL
+
+        - createIndex:
+            indexName: idx_reviews_perfume_id
+            tableName: reviews
+            columns:
+              - column:
+                  name: perfume_id
+
+        - createIndex:
+            indexName: idx_reviews_status
+            tableName: reviews
+            columns:
+              - column:
+                  name: status
+
+        - createTable:
+            tableName: carts
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+
+        - addForeignKeyConstraint:
+            baseTableName: carts
+            baseColumnNames: user_id
+            referencedTableName: auths
+            referencedColumnNames: id
+            constraintName: fk_carts_auth
+            onDelete: CASCADE
+
+        - createTable:
+            tableName: cart_items
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: cart_id
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: item_type
+                  type: varchar(50)
+                  defaultValue: "PERFUME"
+                  constraints:
+                    nullable: false
+              - column:
+                  name: item_id
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: title
+                  type: varchar(255)
+              - column:
+                  name: image_url
+                  type: varchar(1024)
+              - column:
+                  name: quantity
+                  type: int
+                  constraints:
+                    nullable: false
+              - column:
+                  name: unit_price
+                  type: decimal(19, 2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: bottle_id
+                  type: varchar(255)
+              - column:
+                  name: engraving
+                  type: varchar(255)
+              - column:
+                  name: decoration_type
+                  type: varchar(100)
+              - column:
+                  name: custom_logo_url
+                  type: varchar(1024)
+              - column:
+                  name: back_image_url
+                  type: varchar(1024)
+              - column:
+                  name: hole_position
+                  type: varchar(50)
+              - column:
+                  name: moq
+                  type: int
+                  defaultValueNumeric: 1
+                  constraints:
+                    nullable: false
+              - column:
+                  name: metadata
+                  type: jsonb
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+
+        - addForeignKeyConstraint:
+            baseTableName: cart_items
+            baseColumnNames: cart_id
+            referencedTableName: carts
+            referencedColumnNames: id
+            constraintName: fk_cart_items_cart
+            onDelete: CASCADE
+
+        - createIndex:
+            indexName: idx_cart_items_cart_id
+            tableName: cart_items
+            columns:
+              - column:
+                  name: cart_id
+
+        - createTable:
+            tableName: saved_recipes
+            columns:
+              - column:
+                  name: id
+                  type: varchar(255)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name_en
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name_ar
+                  type: varchar(255)
+              - column:
+                  name: top_notes_en
+                  type: varchar(500)
+              - column:
+                  name: top_notes_ar
+                  type: varchar(500)
+              - column:
+                  name: heart_notes_en
+                  type: varchar(500)
+              - column:
+                  name: heart_notes_ar
+                  type: varchar(500)
+              - column:
+                  name: base_notes_en
+                  type: varchar(500)
+              - column:
+                  name: base_notes_ar
+                  type: varchar(500)
+              - column:
+                  name: bottle_id
+                  type: varchar(255)
+              - column:
+                  name: bottle_name_en
+                  type: varchar(255)
+              - column:
+                  name: bottle_name_ar
+                  type: varchar(255)
+              - column:
+                  name: engraving
+                  type: varchar(255)
+              - column:
+                  name: price
+                  type: decimal(19, 2)
+                  defaultValueNumeric: 0.00
+                  constraints:
+                    nullable: false
+              - column:
+                  name: harmony_score
+                  type: int
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+
+        - addForeignKeyConstraint:
+            baseTableName: saved_recipes
+            baseColumnNames: user_id
+            referencedTableName: auths
+            referencedColumnNames: id
+            constraintName: fk_saved_recipes_auth
+            onDelete: CASCADE
+
+        - createIndex:
+            indexName: idx_saved_recipes_user_id
+            tableName: saved_recipes
+            columns:
+              - column:
+                  name: user_id
+
+        - sql:
+            sql: >
+              ALTER TABLE reviews
+                ADD CONSTRAINT chk_reviews_rating_range CHECK (rating >= 1 AND rating <= 5);
+              ALTER TABLE cart_items
+                ADD CONSTRAINT chk_cart_items_quantity_positive CHECK (quantity > 0),
+                ADD CONSTRAINT chk_cart_items_unit_price_non_negative CHECK (unit_price >= 0);
+              ALTER TABLE bottles
+                ADD CONSTRAINT chk_bottles_price_non_negative CHECK (price >= 0),
+                ADD CONSTRAINT chk_bottles_stock_non_negative CHECK (stock_quantity >= 0);
+              ALTER TABLE car_fresheners
+                ADD CONSTRAINT chk_car_fresheners_price_non_negative CHECK (price >= 0),
+                ADD CONSTRAINT chk_car_fresheners_moq_positive CHECK (moq > 0);
+              ALTER TABLE offers
+                ADD CONSTRAINT chk_offers_price_non_negative CHECK (price >= 0);
+              ALTER TABLE stores
+                ADD CONSTRAINT chk_stores_car_freshener_moq_positive CHECK (car_freshener_moq > 0),
+                ADD CONSTRAINT chk_stores_b2b_moq_positive CHECK (b2b_moq > 0);
+
+  - changeSet:
+      id: 04-seed-bilingual-storefront
+      author: antigravity
+      changes:
+        - sql:
+            sql: |
+              UPDATE stores
+              SET address_en = 'Abdoun, Amman, Jordan',
+                  address_ar = 'عبدون، عمّان، الأردن',
+                  cliq_alias = 'RUMLJO',
+                  cliq_bank_en = 'Arab Bank',
+                  cliq_bank_ar = 'البنك العربي',
+                  car_freshener_moq = 10,
+                  b2b_moq = 50,
+                  freshener_prices = '{"text": 3, "logo": 4, "both": 5}'::jsonb,
+                  delivery_fees = '{"international": {"fee": 20, "freeThreshold": 250}, "jordan": {"Amman": {"fee": 3, "freeThreshold": 150}, "Irbid": {"fee": 4, "freeThreshold": 150}, "Aqaba": {"fee": 5, "freeThreshold": 150}, "default": {"fee": 4, "freeThreshold": 150}}}'::jsonb,
+                  working_hours = '[{"id": "sun_thu", "dayEn": "Sunday - Thursday", "dayAr": "الأحد - الخميس", "time": "10:00 AM - 8:00 PM"}, {"id": "fri_sat", "dayEn": "Friday - Saturday", "dayAr": "الجمعة - السبت", "time": "12:00 PM - 9:00 PM"}]'::jsonb,
+                  holidays = '[]'::jsonb
+              WHERE id = 'store-uuid-0001';
+
+              UPDATE perfumes
+              SET title_en = 'Royal Amman Oud & Amber',
+                  title_ar = 'عود عمّان الملكي والعنبر',
+                  subtitle_en = 'Stately wood and rich honeyed resin signature',
+                  subtitle_ar = 'بصمة العود الأردني المهيب والعنبر الشامي الدافئ',
+                  family = 'woody',
+                  image_url = '/images/hero_perfume_bottle.png',
+                  longevity = '14-16 hours',
+                  sillage = 'Strong',
+                  is_active = true,
+                  rating = 4.90,
+                  review_count = 142,
+                  bottle_prices = '{"100ml_obsidian": 95, "50ml_amber": 65, "collector_gold": 145}'::jsonb
+              WHERE id = 'perfume-uuid-0001';
+
+              UPDATE perfumes
+              SET title_en = 'Nour El Shams',
+                  title_ar = 'نور الشمس الملكي',
+                  subtitle_en = 'Radiant saffron, bergamot and velvety jasmine extrait',
+                  subtitle_ar = 'زعفران مشرق مع برغموت وياسمين مخملي فاخر',
+                  family = 'oriental',
+                  image_url = '/images/amber_oud_texture.png',
+                  longevity = '12-14 hours',
+                  sillage = 'Strong',
+                  is_active = true,
+                  rating = 4.85,
+                  review_count = 98,
+                  bottle_prices = '{"100ml_obsidian": 120, "50ml_amber": 80, "collector_gold": 165}'::jsonb
+              WHERE id = 'perfume-uuid-0002';
+
+              INSERT INTO bottles (id, title_en, title_ar, capacity_en, variant_en, variant_ar, sub_en, sub_ar, image_url, price, stock_quantity, is_active)
+              VALUES
+                ('100ml_obsidian', '100ml Matte Black Edition', '١٠٠ مل زجاج أسود مطفي', '100ml', 'Matte Black Glass', 'زجاج أسود مطفي', 'Most Popular • 2x Volume', 'الأكثر طلباً • ضعف الكمية', '/images/hero_perfume_bottle.png', 95.00, 450, true),
+                ('50ml_amber', '50ml Warm Amber Edition', '٥٠ مل زجاج عنبري دافئ', '50ml', 'Warm Amber Glass', 'زجاج عنبري دافئ', 'Standard spray bottle', 'زجاجة بخاخ اعتيادية', '/images/taif_rose_texture.png', 65.00, 320, true),
+                ('collector_gold', 'Collector Gold Gift Set', 'طقم هدية الكريستال الذهبي', '100ml + 30ml', 'Brushed Gold Glass', 'زجاج بلمسة ذهبية', 'Includes travel spray', 'يتضمن بخاخ سفر محمول', '/images/amber_oud_texture.png', 145.00, 120, true)
+              ON CONFLICT (id) DO NOTHING;
+
+              INSERT INTO car_fresheners (id, title_en, title_ar, scent_id, logo_url, default_text, price, moq, stock_quantity, is_active)
+              VALUES
+                ('cf_1', 'Amman Royal Crest', 'تاج عمّان الملكي', 'perfume-uuid-0001', '', 'ROYALTY', 15.00, 10, 200, true),
+                ('cf_2', 'Petra Heritage Edition', 'إصدار تراث البتراء', 'perfume-uuid-0002', '', 'PETRA', 18.00, 10, 150, true)
+              ON CONFLICT (id) DO NOTHING;
+
+              INSERT INTO scent_notes (id, name_en, name_ar, category, family, description_en, description_ar, intensity, warmth, sweetness, longevity, image_url, is_active)
+              VALUES
+                ('note_bergamot', 'Italian Bergamot', 'برغموت إيطالي ملكي', 'top', 'fresh', 'Crisp, solar citrus zest that creates an exhilarating first impression.', 'انتعاش حمضي مشرق يمنح العطر افتتاحية مفعمة بالحيوية والأناقة.', 6, 3, 4, 4, '/images/amber_oud_texture.png', true),
+                ('note_cardamom', 'Jordanian Green Cardamom', 'هيل أردني حار', 'top', 'spicy', 'Aromatic warm spice celebrating traditional Jordanian hospitality and depth.', 'نفحات توابل دافئة مستوحاة من كرم الضيافة الأردنية والأصالة الشامية.', 8, 8, 3, 5, '/images/amber_oud_texture.png', true),
+                ('note_taif_rose', 'Royal Taif Rose', 'ورد طائفي ملكي', 'heart', 'floral', 'Opulent Damask rose harvested at dawn for velvety floral projection.', 'ورد طائفي فاخر يمنح قلب العطر ثراءً مخملياً ملكياً.', 8, 6, 7, 7, '/images/taif_rose_texture.png', true),
+                ('note_oud', 'Royal Jordanian Oud', 'عود أردني ملكي', 'base', 'woody', 'Deep smoky agarwood foundation delivering unforgettable evening sillage.', 'قاعدة عود دخانية عميقة تمنح العطر ثباتاً وفخامة تدوم طويلاً.', 10, 9, 3, 10, '/images/amber_oud_texture.png', true)
+              ON CONFLICT (id) DO NOTHING;
+
+              INSERT INTO offers (id, title_en, title_ar, subtitle_en, subtitle_ar, price, original_price, savings, image_url, features_en, features_ar, is_active)
+              VALUES
+                ('bundle_duo', 'Amman Bespoke VIP Duo Set', 'طقم عمّان الـ VIP المزدوج', '100ml Custom Bespoke Bottle + 30ml Travel Spray Free', 'زجاجة ١٠٠مل من عطرك الخاص + زجاجة ٣٠مل للسفر مجاناً', 95.00, 135.00, 40.00, '/images/hero_perfume_bottle.png', '["Complimentary 30ml refillable Travel Spray", "Free custom laser engraving on both bottles", "Free Express Delivery"]'::jsonb, '["زجاجة سفر ٣٠مل قابلة لإعادة التعبئة مجاناً", "نقش اسمك بالليزر على الزجاجتين مجاناً", "توصيل سريع مجاني"]'::jsonb, true),
+                ('bundle_wedding', 'The Levantine Wedding Chest', 'صندوق العروس والعريس الملكي الشامي', '3 Bespoke 100ml Bottles in Velvet-Lined Wooden Box', '٣ زجاجات ١٠٠مل خاصة في صندوق خشب أرستقراطي مبطن بالمخمل', 220.00, 285.00, 65.00, '/images/collection_banner.png', '["3 individual custom olfactory formulas", "Handmade Levantine wooden chest with gold inlay", "Personalized wedding date laser engraved"]'::jsonb, '["٣ تراكيب عطرية خاصة ومختلفة حسب الرغبة", "صندوق خشب شامي فاخر مطعم بالذهب والمخمل", "نقش تاريخ الزفاف بالليزر مجاناً"]'::jsonb, true)
+              ON CONFLICT (id) DO NOTHING;
+
+              INSERT INTO reviews (id, perfume_id, author_name, author_ar, governorate_en, governorate_ar, rating, comment_en, comment_ar, signature_blend, verified, status)
+              VALUES
+                ('rev_1', 'perfume-uuid-0001', 'Tariq Al-Majali', 'طارق المجالي', 'Amman, Jordan', 'عمّان، الأردن', 5, 'The Free Tester guarantee is incredible! Sillage lasted over 16 hours at an evening wedding in Abdoun.', 'فكرة تجربة العينة المجانية رائعة! العطر ثبت معي أكثر من ١٦ ساعة في عرس بعمّان.', 'Royal Oud + Cardamom + Taif Rose', true, 'APPROVED'),
+                ('rev_2', 'perfume-uuid-0002', 'Lana Khasawneh', 'لانا الخصاونة', 'Irbid, Jordan', 'إربد، الأردن', 5, 'Paying instantly with CliQ was super smooth and the package arrived in under 24 hours.', 'الدفع الفوري عبر كليك سهل جداً ووصلني الطلب خلال أقل من ٢٤ ساعة.', 'Damask Rose + White Musk + Amber', true, 'APPROVED')
+              ON CONFLICT (id) DO NOTHING;

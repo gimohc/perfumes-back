@@ -7,6 +7,7 @@ import com.ruml.ecommerce.core.auth.dao.RefreshTokenDao;
 import com.ruml.ecommerce.core.auth.function.PasswordHasher;
 import com.ruml.ecommerce.core.auth.function.TokenGenerator;
 import com.ruml.ecommerce.core.auth.port.AuthPort;
+import com.ruml.ecommerce.core.auth.usecase.AuthLifecycleService;
 import com.ruml.ecommerce.core.auth.usecase.DefaultGetSessionUseCase;
 import com.ruml.ecommerce.core.auth.usecase.DefaultLoginUseCase;
 import com.ruml.ecommerce.core.auth.usecase.DefaultLogoutUseCase;
@@ -132,6 +133,20 @@ public class UseCaseConfiguration {
             RefreshTokenService refreshTokenService,
             PlatformTransactionManager txManager) {
         return txProxy(LogoutUseCase.class, new DefaultLogoutUseCase(refreshTokenService), txManager, false);
+    }
+
+    @Bean
+    public AuthLifecycleService authLifecycleService(
+            AuthPort authPort,
+            PasswordHasher passwordHasher,
+            TokenGenerator tokenGenerator,
+            RefreshTokenService refreshTokenService,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                AuthLifecycleService.class,
+                new AuthLifecycleService(authPort, passwordHasher, tokenGenerator, refreshTokenService),
+                txManager,
+                false);
     }
 
     // Store

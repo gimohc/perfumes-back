@@ -32,7 +32,12 @@ public class JpaSupportReadPortAdapter implements SupportReadPort {
                 entity.getSenderEmail(),
                 entity.getSubject(),
                 entity.getMessageBody(),
-                entity.isReplied()
+                entity.isReplied(),
+                entity.getName(),
+                entity.getPhone(),
+                entity.getReplyBody(),
+                entity.getRepliedAt(),
+                entity.getCreatedAt()
         );
     }
 }

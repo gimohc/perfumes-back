@@ -12,6 +12,14 @@ import com.ruml.ecommerce.presentation.controller.order.OrderController;
 import com.ruml.ecommerce.presentation.controller.payment.PaymentWebhookController;
 import com.ruml.ecommerce.presentation.controller.perfume.PerfumeController;
 import com.ruml.ecommerce.presentation.controller.store.StoreController;
+import com.ruml.ecommerce.presentation.controller.storefront.AccountController;
+import com.ruml.ecommerce.presentation.controller.storefront.AdminController;
+import com.ruml.ecommerce.presentation.controller.storefront.BottleController;
+import com.ruml.ecommerce.presentation.controller.storefront.CarFreshenerController;
+import com.ruml.ecommerce.presentation.controller.storefront.CartController;
+import com.ruml.ecommerce.presentation.controller.storefront.NoteController;
+import com.ruml.ecommerce.presentation.controller.storefront.OfferController;
+import com.ruml.ecommerce.presentation.controller.storefront.ReviewController;
 import com.ruml.ecommerce.presentation.controller.support.SupportController;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -62,7 +70,15 @@ class RumlApplicationContextTest {
                 SupportController.class,
                 AuditController.class,
                 B2bController.class,
-                PaymentWebhookController.class
+                PaymentWebhookController.class,
+                BottleController.class,
+                CarFreshenerController.class,
+                NoteController.class,
+                OfferController.class,
+                ReviewController.class,
+                CartController.class,
+                AccountController.class,
+                AdminController.class
         );
     }
 

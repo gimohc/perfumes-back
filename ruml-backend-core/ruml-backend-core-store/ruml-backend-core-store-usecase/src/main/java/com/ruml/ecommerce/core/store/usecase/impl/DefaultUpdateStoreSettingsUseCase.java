@@ -29,6 +29,19 @@ public class DefaultUpdateStoreSettingsUseCase implements UpdateStoreSettingsUse
             request.contactEmail(),
             request.contactPhone()
         );
+        store.updateExtendedSettings(
+            request.addressEn(),
+            request.addressAr(),
+            request.deliveryFees(),
+            request.workingHours(),
+            request.holidays(),
+            request.cliqAlias(),
+            request.cliqBankEn(),
+            request.cliqBankAr(),
+            request.carFreshenerMoq(),
+            request.b2bMoq(),
+            request.freshenerPrices()
+        );
         
         StoreEntity saved = storePort.save(store);
         StoreReadModel readModel = new StoreReadModel(
@@ -37,7 +50,18 @@ public class DefaultUpdateStoreSettingsUseCase implements UpdateStoreSettingsUse
             saved.getMinimumOrderQuantity(),
             saved.getFreeShippingThreshold(),
             saved.getContactEmail(),
-            saved.getContactPhone()
+            saved.getContactPhone(),
+            saved.getAddressEn(),
+            saved.getAddressAr(),
+            saved.getDeliveryFees(),
+            saved.getWorkingHours(),
+            saved.getHolidays(),
+            saved.getCliqAlias(),
+            saved.getCliqBankEn(),
+            saved.getCliqBankAr(),
+            saved.getCarFreshenerMoq(),
+            saved.getB2bMoq(),
+            saved.getFreshenerPrices()
         );
         
         return new UpdateStoreSettingsResponse(readModel);

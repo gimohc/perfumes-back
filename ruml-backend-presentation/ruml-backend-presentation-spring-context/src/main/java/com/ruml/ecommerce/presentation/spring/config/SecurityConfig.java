@@ -56,17 +56,20 @@ public class SecurityConfig {
     };
 
     private static final String[] PUBLIC_GET_PATHS = {
+        "/api/auth/session",
         "/api/perfumes", "/api/perfumes/**",
         "/api/bottles", "/api/bottles/**",
         "/api/car-fresheners", "/api/car-fresheners/**",
         "/api/notes", "/api/notes/**",
         "/api/offers", "/api/offers/**",
         "/api/reviews", "/api/reviews/**",
-        "/api/settings/store", "/api/settings/store/**"
+        "/api/settings/store", "/api/settings/store/**",
+        "/v3/api-docs", "/v3/api-docs/**",
+        "/swagger-ui/**", "/swagger-ui.html"
     };
 
     private static final String[] PUBLIC_AUTH_POST_PATHS = {
-        "/api/auth/login", "/api/auth/register", "/api/auth/refresh",
+        "/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/logout",
         "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/verify-email",
         "/api/auths/login", "/api/auths/register", "/api/auths/refresh",
         "/api/auths/forgot-password", "/api/auths/reset-password", "/api/auths/verify-email"
@@ -81,7 +84,6 @@ public class SecurityConfig {
 
     private static final String[] AUTHENTICATED_PATHS = {
         "/api/account/**",
-        "/api/auth/session", "/api/auth/logout",
         "/api/auths/session", "/api/auths/logout",
         "/api/cart/**"
     };
@@ -151,6 +153,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, CATALOG_AND_STORE_PATHS).hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.PATCH, CATALOG_AND_STORE_PATHS).hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, CATALOG_AND_STORE_PATHS).hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/reviews/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/reviews/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/reviews/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(AUTHENTICATED_PATHS).authenticated()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)

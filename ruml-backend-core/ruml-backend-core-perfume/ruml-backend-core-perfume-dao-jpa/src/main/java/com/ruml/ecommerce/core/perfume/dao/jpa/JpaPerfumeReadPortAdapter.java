@@ -33,7 +33,7 @@ public class JpaPerfumeReadPortAdapter implements PerfumeReadPort {
         return repository.findById(id).map(JpaPerfumeReadPortAdapter::toReadModel);
     }
 
-    private static PerfumeReadModel toReadModel(PerfumeEntity entity) {
+    public static PerfumeReadModel toReadModel(PerfumeEntity entity) {
         var profile = entity.getScentProfile();
         var volume = entity.getVolume();
         var concentration = entity.getConcentration();
@@ -46,7 +46,20 @@ public class JpaPerfumeReadPortAdapter implements PerfumeReadPort {
                 profile != null ? profile.baseNotes() : null,
                 volume != null ? volume.milliliters() : 0,
                 concentration != null ? concentration.name() : null,
-                entity.getStockQuantity() > 0
+                entity.getStockQuantity() > 0,
+                entity.getStockQuantity(),
+                entity.getTitleEn(),
+                entity.getTitleAr(),
+                entity.getSubtitleEn(),
+                entity.getSubtitleAr(),
+                entity.getFamily(),
+                entity.getImageUrl(),
+                entity.getLongevity(),
+                entity.getSillage(),
+                entity.isActive(),
+                entity.getRating(),
+                entity.getReviewCount(),
+                entity.getBottlePrices()
         );
     }
 }

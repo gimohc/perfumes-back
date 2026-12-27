@@ -9,7 +9,12 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @jakarta.persistence.Entity
 @Table(name = "stores")
@@ -33,6 +38,43 @@ public class StoreEntity implements Entity<StoreId> {
 
     @Column(name = "contact_phone", length = 50)
     private String contactPhone;
+
+    @Column(name = "address_en", length = 500)
+    private String addressEn;
+
+    @Column(name = "address_ar", length = 500)
+    private String addressAr;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "delivery_fees", columnDefinition = "jsonb")
+    private Map<String, Object> deliveryFees;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "working_hours", columnDefinition = "jsonb")
+    private List<Map<String, Object>> workingHours;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "holidays", columnDefinition = "jsonb")
+    private List<Map<String, Object>> holidays;
+
+    @Column(name = "cliq_alias", length = 100)
+    private String cliqAlias;
+
+    @Column(name = "cliq_bank_en")
+    private String cliqBankEn;
+
+    @Column(name = "cliq_bank_ar")
+    private String cliqBankAr;
+
+    @Column(name = "car_freshener_moq", nullable = false)
+    private int carFreshenerMoq = 10;
+
+    @Column(name = "b2b_moq", nullable = false)
+    private int b2bMoq = 50;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "freshener_prices", columnDefinition = "jsonb")
+    private Map<String, BigDecimal> freshenerPrices;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -81,15 +123,51 @@ public class StoreEntity implements Entity<StoreId> {
     public java.math.BigDecimal getFreeShippingThreshold() { return freeShippingThreshold; }
     public String getContactEmail() { return contactEmail; }
     public String getContactPhone() { return contactPhone; }
+    public String getAddressEn() { return addressEn; }
+    public String getAddressAr() { return addressAr; }
+    public Map<String, Object> getDeliveryFees() { return deliveryFees; }
+    public List<Map<String, Object>> getWorkingHours() { return workingHours; }
+    public List<Map<String, Object>> getHolidays() { return holidays; }
+    public String getCliqAlias() { return cliqAlias; }
+    public String getCliqBankEn() { return cliqBankEn; }
+    public String getCliqBankAr() { return cliqBankAr; }
+    public int getCarFreshenerMoq() { return carFreshenerMoq; }
+    public int getB2bMoq() { return b2bMoq; }
+    public Map<String, BigDecimal> getFreshenerPrices() { return freshenerPrices; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public Long getVersion() { return version; }
 
-    public void updateSettings(String currency, int minimumOrderQuantity, java.math.BigDecimal freeShippingThreshold, String contactEmail, String contactPhone) {
+    public void updateSettings(String currency, int minimumOrderQuantity, BigDecimal freeShippingThreshold, String contactEmail, String contactPhone) {
         this.currency = currency;
         this.minimumOrderQuantity = minimumOrderQuantity;
         this.freeShippingThreshold = freeShippingThreshold;
         this.contactEmail = contactEmail;
         this.contactPhone = contactPhone;
+    }
+
+    public void updateExtendedSettings(
+            String addressEn,
+            String addressAr,
+            Map<String, Object> deliveryFees,
+            List<Map<String, Object>> workingHours,
+            List<Map<String, Object>> holidays,
+            String cliqAlias,
+            String cliqBankEn,
+            String cliqBankAr,
+            Integer carFreshenerMoq,
+            Integer b2bMoq,
+            Map<String, BigDecimal> freshenerPrices) {
+        if (addressEn != null) this.addressEn = addressEn;
+        if (addressAr != null) this.addressAr = addressAr;
+        if (deliveryFees != null) this.deliveryFees = deliveryFees;
+        if (workingHours != null) this.workingHours = workingHours;
+        if (holidays != null) this.holidays = holidays;
+        if (cliqAlias != null) this.cliqAlias = cliqAlias;
+        if (cliqBankEn != null) this.cliqBankEn = cliqBankEn;
+        if (cliqBankAr != null) this.cliqBankAr = cliqBankAr;
+        if (carFreshenerMoq != null && carFreshenerMoq > 0) this.carFreshenerMoq = carFreshenerMoq;
+        if (b2bMoq != null && b2bMoq > 0) this.b2bMoq = b2bMoq;
+        if (freshenerPrices != null) this.freshenerPrices = freshenerPrices;
     }
 }

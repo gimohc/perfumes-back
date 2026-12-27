@@ -15,6 +15,10 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-core</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.ruml.ecommerce</groupId>
             <artifactId>ruml-backend-core-perfume-usecase</artifactId>
             <version>${project.version}</version>
@@ -22,6 +26,16 @@
         <dependency>
             <groupId>com.ruml.ecommerce</groupId>
             <artifactId>ruml-backend-core-perfume-factory</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-perfume-dao-jpa</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-shared-usecase</artifactId>
             <version>${project.version}</version>
         </dependency>
     </dependencies>

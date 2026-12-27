@@ -8,6 +8,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 
 public record UpdateStoreSettingsRequest(
         @Size(max = 128, message = "Store ID must not exceed 128 characters")
@@ -32,5 +34,45 @@ public record UpdateStoreSettingsRequest(
 
         @NotBlank(message = "Contact phone is required")
         @Size(max = 32, message = "Contact phone must not exceed 32 characters")
-        String contactPhone
-) {}
+        String contactPhone,
+
+        @Size(max = 500, message = "Address (EN) must not exceed 500 characters")
+        String addressEn,
+
+        @Size(max = 500, message = "Address (AR) must not exceed 500 characters")
+        String addressAr,
+
+        Map<String, Object> deliveryFees,
+
+        List<Map<String, Object>> workingHours,
+
+        List<Map<String, Object>> holidays,
+
+        @Size(max = 100, message = "CliQ alias must not exceed 100 characters")
+        String cliqAlias,
+
+        @Size(max = 255, message = "CliQ bank (EN) must not exceed 255 characters")
+        String cliqBankEn,
+
+        @Size(max = 255, message = "CliQ bank (AR) must not exceed 255 characters")
+        String cliqBankAr,
+
+        @Min(value = 1, message = "Car freshener MOQ must be at least 1")
+        Integer carFreshenerMoq,
+
+        @Min(value = 1, message = "B2B MOQ must be at least 1")
+        Integer b2bMoq,
+
+        Map<String, BigDecimal> freshenerPrices
+) {
+    public UpdateStoreSettingsRequest(
+            String storeId,
+            String currency,
+            int minimumOrderQuantity,
+            BigDecimal freeShippingThreshold,
+            String contactEmail,
+            String contactPhone) {
+        this(storeId, currency, minimumOrderQuantity, freeShippingThreshold, contactEmail, contactPhone,
+                null, null, null, null, null, null, null, null, null, null, null);
+    }
+}

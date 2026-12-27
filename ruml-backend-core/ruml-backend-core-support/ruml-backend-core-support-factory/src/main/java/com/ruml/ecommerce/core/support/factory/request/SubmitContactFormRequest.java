@@ -16,5 +16,15 @@ public record SubmitContactFormRequest(
 
     @NotBlank(message = "Message body is required")
     @Size(max = 5000, message = "Message body must not exceed 5000 characters")
-    String messageBody
-) {}
+    String messageBody,
+
+    @Size(max = 255, message = "Name must not exceed 255 characters")
+    String name,
+
+    @Size(max = 50, message = "Phone must not exceed 50 characters")
+    String phone
+) {
+    public SubmitContactFormRequest(String senderEmail, String subject, String messageBody) {
+        this(senderEmail, subject, messageBody, null, null);
+    }
+}
