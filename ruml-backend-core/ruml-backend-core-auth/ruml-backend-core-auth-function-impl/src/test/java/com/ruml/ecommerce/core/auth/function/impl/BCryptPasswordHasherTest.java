@@ -15,6 +15,7 @@ class BCryptPasswordHasherTest {
         String encoded = hasher.hash(rawPassword);
 
         assertNotEquals(rawPassword, encoded);
+        assertTrue(encoded.startsWith("$2a$12$"));
         assertTrue(hasher.matches(rawPassword, encoded));
         assertFalse(hasher.matches("wrongPassword", encoded));
     }

@@ -7,7 +7,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class BCryptPasswordHasher implements PasswordHasher {
 
-    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+    public static final int BCRYPT_STRENGTH = 12;
+
+    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(BCRYPT_STRENGTH);
 
     @Override
     public String hash(String rawPassword) {

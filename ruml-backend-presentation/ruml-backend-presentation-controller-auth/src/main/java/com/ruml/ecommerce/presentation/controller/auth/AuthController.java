@@ -11,6 +11,7 @@ import com.ruml.ecommerce.core.auth.usecase.GetSessionUseCase;
 import com.ruml.ecommerce.core.auth.usecase.LoginUseCase;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
+import jakarta.validation.Valid;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -46,7 +47,7 @@ public class AuthController {
 
     @PostMapping("/login")
     @Operation(summary = "Login user")
-    public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         LoginResponse response = loginUseCase.execute(request);
         ResponseCookie cookie = ResponseCookie.from(AUTH_COOKIE_NAME, response.token())
                 .httpOnly(true)

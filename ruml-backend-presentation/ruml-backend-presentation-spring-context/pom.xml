@@ -19,6 +19,10 @@
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.bucket4j</groupId>
+            <artifactId>bucket4j-core</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.ruml.ecommerce</groupId>
             <artifactId>ruml-backend-core-shared-usecase</artifactId>
             <version>${project.version}</version>

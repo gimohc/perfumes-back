@@ -7,8 +7,12 @@ import com.ruml.ecommerce.core.auth.function.PasswordHasher;
 import com.ruml.ecommerce.core.auth.function.TokenGenerator;
 import com.ruml.ecommerce.core.auth.port.AuthPort;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import java.util.Optional;
 
 public class DefaultLoginUseCase implements LoginUseCase {
+
+    // Pre-computed BCrypt cost-12 hash used to equalize login timing when the account does not exist.
+    static final String DUMMY_BCRYPT_HASH = "$2b$12$TdGVPtgtb1PReVYguIZqzOgCGCLd/bReRrf7ySdpz2VnHbiEIkfnS";
 
     private final AuthPort authPort;
     private final PasswordHasher passwordHasher;
@@ -22,10 +26,15 @@ public class DefaultLoginUseCase implements LoginUseCase {
 
     @Override
     public LoginResponse execute(LoginRequest input) {
-        AuthEntity auth = authPort.findByEmail(input.email())
-                .orElseThrow(() -> new DomainException("INVALID_CREDENTIALS", "Invalid email or password"));
+        String rawPassword = input.password() != null ? input.password() : "";
+        Optional<AuthEntity> authOptional = authPort.findByEmail(input.email());
+        if (authOptional.isEmpty()) {
+            passwordHasher.matches(rawPassword, DUMMY_BCRYPT_HASH);
+            throw new DomainException("INVALID_CREDENTIALS", "Invalid email or password");
+        }
 
-        if (!passwordHasher.matches(input.password(), auth.getPasswordHash())) {
+        AuthEntity auth = authOptional.get();
+        if (!passwordHasher.matches(rawPassword, auth.getPasswordHash())) {
             throw new DomainException("INVALID_CREDENTIALS", "Invalid email or password");
         }
 

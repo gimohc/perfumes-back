@@ -11,6 +11,9 @@
     <artifactId>ruml-backend-core-auth-factory</artifactId>
     
     <dependencies>
-
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
+        </dependency>
     </dependencies>
 </project>
