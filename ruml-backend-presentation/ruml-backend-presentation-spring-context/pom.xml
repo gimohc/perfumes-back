@@ -58,6 +58,16 @@
         </dependency>
         <dependency>
             <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-support-function</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-core-support-function-impl</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
             <artifactId>ruml-backend-core-audit-usecase</artifactId>
             <version>${project.version}</version>
         </dependency>

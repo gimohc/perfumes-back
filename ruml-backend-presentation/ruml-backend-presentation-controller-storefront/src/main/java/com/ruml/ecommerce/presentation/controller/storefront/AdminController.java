@@ -19,6 +19,7 @@ import com.ruml.ecommerce.core.shared.entity.pagination.PageResult;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
 import com.ruml.ecommerce.core.support.dao.jpa.SupportRepository;
 import com.ruml.ecommerce.core.support.entity.ContactMessageEntity;
+import com.ruml.ecommerce.core.support.function.EmailSender;
 import com.ruml.ecommerce.core.support.identity.SupportId;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -70,6 +71,7 @@ public class AdminController {
     private final AuthRepository authRepository;
     private final SupportRepository supportRepository;
     private final InventoryService inventoryService;
+    private final EmailSender emailSender;
 
     public AdminController(
             OrderRepository orderRepository,
@@ -77,13 +79,15 @@ public class AdminController {
             InventoryRepository inventoryRepository,
             AuthRepository authRepository,
             SupportRepository supportRepository,
-            InventoryService inventoryService) {
+            InventoryService inventoryService,
+            EmailSender emailSender) {
         this.orderRepository = orderRepository;
         this.perfumeRepository = perfumeRepository;
         this.inventoryRepository = inventoryRepository;
         this.authRepository = authRepository;
         this.supportRepository = supportRepository;
         this.inventoryService = inventoryService;
+        this.emailSender = emailSender;
     }
 
     @GetMapping("/orders")
@@ -280,7 +284,10 @@ public class AdminController {
                 .orElseThrow(() -> new DomainException("MESSAGE_NOT_FOUND", "Contact message not found"));
         message.reply(request.replyBody());
         ContactMessageEntity saved = supportRepository.save(message);
-        // SMTP dispatch intentionally deferred to Phase 3 EmailSender adapter.
+        emailSender.sendEmail(
+                saved.getSenderEmail(),
+                "Reply to your Ruml Parfum inquiry",
+                request.replyBody());
         return ResponseEntity.ok(new MessageReplyDto(
                 saved.getId().value(), saved.getSenderEmail(), saved.isReplied(),
                 saved.getReplyBody(), saved.getRepliedAt()));

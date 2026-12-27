@@ -59,6 +59,8 @@ import com.ruml.ecommerce.core.store.usecase.GetStoreSettingsUseCase;
 import com.ruml.ecommerce.core.store.usecase.UpdateStoreSettingsUseCase;
 import com.ruml.ecommerce.core.store.usecase.impl.DefaultGetStoreSettingsUseCase;
 import com.ruml.ecommerce.core.store.usecase.impl.DefaultUpdateStoreSettingsUseCase;
+import com.ruml.ecommerce.core.support.function.EmailSender;
+import com.ruml.ecommerce.core.support.function.impl.SmtpEmailSender;
 import com.ruml.ecommerce.core.support.port.SupportPort;
 import com.ruml.ecommerce.core.support.port.SupportReadPort;
 import com.ruml.ecommerce.core.support.usecase.GetMessagesUseCase;
@@ -66,9 +68,12 @@ import com.ruml.ecommerce.core.support.usecase.SubmitContactFormUseCase;
 import com.ruml.ecommerce.core.support.usecase.impl.DefaultGetMessagesUseCase;
 import com.ruml.ecommerce.core.support.usecase.impl.DefaultSubmitContactFormUseCase;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.interceptor.MatchAlwaysTransactionAttributeSource;
@@ -140,15 +145,28 @@ public class UseCaseConfiguration {
     }
 
     @Bean
+    public EmailSender emailSender(
+            ObjectProvider<JavaMailSender> mailSenderProvider,
+            @Value("${app.mail.from:concierge@rumlparfum.jo}") String fromAddress) {
+        JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
+        if (mailSender instanceof JavaMailSenderImpl impl
+                && (impl.getHost() == null || impl.getHost().isBlank())) {
+            mailSender = null;
+        }
+        return new SmtpEmailSender(mailSender, fromAddress);
+    }
+
+    @Bean
     public AuthLifecycleService authLifecycleService(
             AuthPort authPort,
             PasswordHasher passwordHasher,
             TokenGenerator tokenGenerator,
             RefreshTokenService refreshTokenService,
+            EmailSender emailSender,
             PlatformTransactionManager txManager) {
         return txProxy(
                 AuthLifecycleService.class,
-                new AuthLifecycleService(authPort, passwordHasher, tokenGenerator, refreshTokenService),
+                new AuthLifecycleService(authPort, passwordHasher, tokenGenerator, refreshTokenService, emailSender),
                 txManager,
                 false);
     }
