@@ -1,0 +1,161 @@
+package com.ruml.ecommerce.presentation.controller.payment;
+
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ruml.ecommerce.core.payment.port.PaymentGatewayPort;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.Collections;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@Tag(name = "Payment Webhook", description = "Payment provider webhook receiver")
+@RequestMapping("/api/payments/webhook")
+public class PaymentWebhookController {
+
+    public static final String HASHSTRING_HEADER = "hashstring";
+    private static final int MAX_TRACKED_EVENTS = 10_000;
+    private static final Logger log = LoggerFactory.getLogger(PaymentWebhookController.class);
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+
+    private final PaymentGatewayPort paymentGatewayPort;
+    private final Set<String> processedEventKeys = Collections.synchronizedSet(
+            Collections.newSetFromMap(new LinkedHashMap<>(128, 0.75f, false) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > MAX_TRACKED_EVENTS;
+                }
+            }));
+
+    public PaymentWebhookController(PaymentGatewayPort paymentGatewayPort) {
+        this.paymentGatewayPort = paymentGatewayPort;
+    }
+
+    @PostMapping("/tap")
+    @Operation(summary = "Receive and verify Tap Payments webhook events")
+    public ResponseEntity<Map<String, Object>> handleTapWebhook(
+            @RequestBody(required = false) String rawPayload,
+            @RequestHeader(value = HASHSTRING_HEADER, required = false) String signature) {
+        if (rawPayload == null || rawPayload.isBlank()
+                || signature == null || signature.isBlank()
+                || !paymentGatewayPort.verifyWebhookSignature(rawPayload, signature)) {
+            log.warn("Rejected Tap webhook request due to missing or invalid signature");
+            return problemResponse(
+                    HttpStatus.UNAUTHORIZED,
+                    "invalid-webhook-signature",
+                    "Unauthorized",
+                    "Invalid or missing Tap webhook signature.");
+        }
+
+        JsonNode root;
+        try {
+            root = OBJECT_MAPPER.readTree(rawPayload);
+        } catch (JsonProcessingException e) {
+            return problemResponse(
+                    HttpStatus.BAD_REQUEST,
+                    "invalid-webhook-payload",
+                    "Bad Request",
+                    "Webhook payload is not valid JSON.");
+        }
+
+        if (root == null || !root.isObject()) {
+            return problemResponse(
+                    HttpStatus.BAD_REQUEST,
+                    "invalid-webhook-payload",
+                    "Bad Request",
+                    "Webhook payload must be a JSON object.");
+        }
+
+        String chargeId = textOrNull(root, "id");
+        String paymentIntentId = textOrNull(root.path("metadata"), "paymentIntentId");
+        if (paymentIntentId == null) {
+            paymentIntentId = textOrNull(root.path("reference"), "payment");
+        }
+        String status = textOrNull(root, "status");
+
+        String idempotencyKey = resolveIdempotencyKey(chargeId, paymentIntentId);
+        if (idempotencyKey == null) {
+            return problemResponse(
+                    HttpStatus.BAD_REQUEST,
+                    "missing-webhook-identifier",
+                    "Bad Request",
+                    "Webhook payload must contain charge id or paymentIntentId.");
+        }
+
+        boolean newlyRecorded = processedEventKeys.add(idempotencyKey);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("received", true);
+        body.put("duplicate", !newlyRecorded);
+        if (chargeId != null) {
+            body.put("chargeId", chargeId);
+        }
+        if (paymentIntentId != null) {
+            body.put("paymentIntentId", paymentIntentId);
+        }
+        if (status != null) {
+            body.put("status", status);
+        }
+
+        if (!newlyRecorded) {
+            log.info("Ignoring duplicate Tap webhook event for key={}", idempotencyKey);
+        } else {
+            log.info("Accepted verified Tap webhook event chargeId={} paymentIntentId={} status={}",
+                    chargeId, paymentIntentId, status);
+        }
+
+        return ResponseEntity.ok(body);
+    }
+
+    private String resolveIdempotencyKey(String chargeId, String paymentIntentId) {
+        if (chargeId != null) {
+            return "charge:" + chargeId;
+        }
+        if (paymentIntentId != null) {
+            return "intent:" + paymentIntentId;
+        }
+        return null;
+    }
+
+    private ResponseEntity<Map<String, Object>> problemResponse(
+            HttpStatus status, String errorCode, String title, String detail) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("type", "https://api.rumlscents.com/errors/" + errorCode);
+        body.put("title", title);
+        body.put("status", status.value());
+        body.put("detail", detail);
+        body.put("instance", "/api/payments/webhook/tap");
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(body);
+    }
+
+    private static String textOrNull(JsonNode parent, String field) {
+        if (parent == null || parent.isMissingNode() || parent.isNull()) {
+            return null;
+        }
+        JsonNode value = parent.get(field);
+        if (value == null || value.isNull() || value.isContainerNode()) {
+            return null;
+        }
+        String text = value.asText();
+        return text.isBlank() ? null : text;
+    }
+}
