@@ -18,6 +18,5 @@
         <module>ruml-backend-core-audit-usecase</module>
         <module>ruml-backend-core-audit-port</module>
         <module>ruml-backend-core-audit-dao-jpa</module>
-        <module>ruml-backend-core-audit-dao-in-memory</module>
     </modules>
 </project>

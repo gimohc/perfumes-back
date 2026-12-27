@@ -18,6 +18,5 @@
         <module>ruml-backend-core-store-usecase</module>
         <module>ruml-backend-core-store-port</module>
         <module>ruml-backend-core-store-dao-jpa</module>
-        <module>ruml-backend-core-store-dao-in-memory</module>
     </modules>
 </project>
