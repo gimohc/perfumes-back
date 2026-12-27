@@ -1,7 +1,7 @@
 package com.ruml.ecommerce.core.support.dao.jpa;
 
 import com.ruml.ecommerce.core.support.dao.SupportDao;
-import com.ruml.ecommerce.core.support.entity.SupportEntity;
+import com.ruml.ecommerce.core.support.entity.ContactMessageEntity;
 import com.ruml.ecommerce.core.support.identity.SupportId;
 import org.springframework.stereotype.Component;
 import java.util.Optional;
@@ -15,7 +15,7 @@ public class JpaSupportDao implements SupportDao {
     }
 
     @Override
-    public Optional<SupportEntity> findById(SupportId id) {
+    public Optional<ContactMessageEntity> findById(SupportId id) {
         return repository.findById(id);
     }
 }
