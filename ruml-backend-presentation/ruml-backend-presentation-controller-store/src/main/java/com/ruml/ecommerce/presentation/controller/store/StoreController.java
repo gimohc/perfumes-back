@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.web.bind.annotation.RequestMapping;
 
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -43,7 +44,7 @@ public class StoreController {
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
     @Operation(summary = "Update store settings")
-    public ResponseEntity<UpdateStoreSettingsResponse> updateStoreSettings(@RequestBody UpdateStoreSettingsRequest request) {
+    public ResponseEntity<UpdateStoreSettingsResponse> updateStoreSettings(@Valid @RequestBody UpdateStoreSettingsRequest request) {
         UpdateStoreSettingsRequest sanitizedRequest = new UpdateStoreSettingsRequest(
                 DEFAULT_STORE_ID,
                 request.currency(),

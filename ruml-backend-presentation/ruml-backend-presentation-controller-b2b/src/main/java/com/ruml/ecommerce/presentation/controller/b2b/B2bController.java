@@ -1,5 +1,6 @@
 package com.ruml.ecommerce.presentation.controller.b2b;
 
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -35,7 +36,7 @@ public class B2bController {
 
     @PostMapping("/quotes")
     @Operation(summary = "Submit a new B2B bespoke quote")
-    public ResponseEntity<SubmitQuoteResponse> submitQuote(@RequestBody SubmitQuoteRequest request) {
+    public ResponseEntity<SubmitQuoteResponse> submitQuote(@Valid @RequestBody SubmitQuoteRequest request) {
         SubmitQuoteResponse response = submitQuoteUseCase.execute(request);
         return ResponseEntity.ok(response);
     }

@@ -28,6 +28,7 @@ import com.ruml.ecommerce.core.shared.entity.pagination.PageQuery;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 
+import jakarta.validation.Valid;
 import java.util.UUID;
 
 @RestController
@@ -50,7 +51,7 @@ public class OrderController {
 
     @PostMapping
     @Operation(summary = "Submit a new order")
-    public ResponseEntity<OrderResponse> submitOrder(@RequestBody SubmitOrderRequest request) {
+    public ResponseEntity<OrderResponse> submitOrder(@Valid @RequestBody SubmitOrderRequest request) {
         if (request == null || request.items() == null || request.items().isEmpty()) {
             return ResponseEntity.badRequest().build();
         }
