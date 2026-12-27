@@ -18,7 +18,6 @@
         <module>ruml-backend-core-support-usecase</module>
         <module>ruml-backend-core-support-port</module>
         <module>ruml-backend-core-support-dao-jpa</module>
-        <module>ruml-backend-core-support-dao-in-memory</module>
         <module>ruml-backend-core-support-function</module>
         <module>ruml-backend-core-support-function-impl</module>
     </modules>

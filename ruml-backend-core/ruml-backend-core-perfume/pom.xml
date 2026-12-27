@@ -18,6 +18,5 @@
         <module>ruml-backend-core-perfume-usecase</module>
         <module>ruml-backend-core-perfume-port</module>
         <module>ruml-backend-core-perfume-dao-jpa</module>
-        <module>ruml-backend-core-perfume-dao-in-memory</module>
     </modules>
 </project>

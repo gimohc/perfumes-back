@@ -18,6 +18,5 @@
         <module>ruml-backend-core-order-usecase</module>
         <module>ruml-backend-core-order-port</module>
         <module>ruml-backend-core-order-dao-jpa</module>
-        <module>ruml-backend-core-order-dao-in-memory</module>
     </modules>
 </project>

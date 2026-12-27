@@ -18,7 +18,6 @@
         <module>ruml-backend-core-auth-usecase</module>
         <module>ruml-backend-core-auth-port</module>
         <module>ruml-backend-core-auth-dao-jpa</module>
-        <module>ruml-backend-core-auth-dao-in-memory</module>
         <module>ruml-backend-core-auth-function</module>
         <module>ruml-backend-core-auth-function-impl</module>
     </modules>
