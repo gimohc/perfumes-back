@@ -3,3 +3,5 @@ databaseChangeLog:
       file: db/changelog/changesets/01-init-schema.yaml
   - include:
       file: db/changelog/changesets/02-seed-data.yaml
+  - include:
+      file: db/changelog/changesets/03-refresh-tokens.yaml

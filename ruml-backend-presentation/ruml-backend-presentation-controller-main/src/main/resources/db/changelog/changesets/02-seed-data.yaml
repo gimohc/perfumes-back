@@ -1,7 +1,8 @@
 databaseChangeLog:
   - changeSet:
-      id: 02-seed-data
+      id: 02-seed-dev-admin
       author: antigravity
+      context: dev
       changes:
         - insert:
             tableName: auths
@@ -14,11 +15,15 @@ databaseChangeLog:
                   value: "admin@rumlparfum.jo"
               - column:
                   name: password_hash
-                  value: "$2a$10$wWv/pG9oT8oQZ8p.w.J2r.3Z/1yQGqL9XvK1lX/wY2r7D8l.yQGqL" # "admin123" hashed
+                  value: "$2a$12$RBz69XTYfAfKVSaJ1pd2yefqvDX4NkyYVosofEerjsX9/AkyqyyEe" # Dev-only BCrypt(12) hash; use ADMIN_BOOTSTRAP_EMAIL/PASSWORD in prod
               - column:
                   name: role
                   value: "ADMIN"
 
+  - changeSet:
+      id: 02-seed-data
+      author: antigravity
+      changes:
         - insert:
             tableName: stores
             columns:
