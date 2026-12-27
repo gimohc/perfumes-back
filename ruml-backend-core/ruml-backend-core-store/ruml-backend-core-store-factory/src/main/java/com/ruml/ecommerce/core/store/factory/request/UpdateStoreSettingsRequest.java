@@ -1,5 +1,6 @@
 package com.ruml.ecommerce.core.store.factory.request;
 
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
@@ -63,7 +64,16 @@ public record UpdateStoreSettingsRequest(
         @Min(value = 1, message = "B2B MOQ must be at least 1")
         Integer b2bMoq,
 
-        Map<String, BigDecimal> freshenerPrices
+        Map<String, BigDecimal> freshenerPrices,
+
+        @DecimalMin(value = "0.0000", message = "Tax rate must not be negative")
+        @DecimalMax(value = "1.0000", message = "Tax rate must not exceed 1.0000")
+        BigDecimal taxRate,
+
+        Boolean taxInclusive,
+
+        @DecimalMin(value = "0.0001", message = "USD exchange rate must be positive")
+        BigDecimal usdExchangeRate
 ) {
     public UpdateStoreSettingsRequest(
             String storeId,
@@ -73,6 +83,29 @@ public record UpdateStoreSettingsRequest(
             String contactEmail,
             String contactPhone) {
         this(storeId, currency, minimumOrderQuantity, freeShippingThreshold, contactEmail, contactPhone,
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    public UpdateStoreSettingsRequest(
+            String storeId,
+            String currency,
+            int minimumOrderQuantity,
+            BigDecimal freeShippingThreshold,
+            String contactEmail,
+            String contactPhone,
+            String addressEn,
+            String addressAr,
+            Map<String, Object> deliveryFees,
+            List<Map<String, Object>> workingHours,
+            List<Map<String, Object>> holidays,
+            String cliqAlias,
+            String cliqBankEn,
+            String cliqBankAr,
+            Integer carFreshenerMoq,
+            Integer b2bMoq,
+            Map<String, BigDecimal> freshenerPrices) {
+        this(storeId, currency, minimumOrderQuantity, freeShippingThreshold, contactEmail, contactPhone,
+                addressEn, addressAr, deliveryFees, workingHours, holidays, cliqAlias, cliqBankEn, cliqBankAr,
+                carFreshenerMoq, b2bMoq, freshenerPrices, null, null, null);
     }
 }

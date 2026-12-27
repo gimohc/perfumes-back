@@ -40,6 +40,7 @@ import com.ruml.ecommerce.core.order.usecase.DefaultListOrdersQuery;
 import com.ruml.ecommerce.core.order.usecase.DefaultSubmitOrderCommand;
 import com.ruml.ecommerce.core.order.usecase.GetOrderByIdQuery;
 import com.ruml.ecommerce.core.order.usecase.ListOrdersQuery;
+import com.ruml.ecommerce.core.order.usecase.PricingCalculationService;
 import com.ruml.ecommerce.core.order.usecase.SubmitOrderCommand;
 import com.ruml.ecommerce.core.perfume.port.PerfumePort;
 import com.ruml.ecommerce.core.perfume.port.PerfumeReadPort;
@@ -241,17 +242,32 @@ public class UseCaseConfiguration {
 
     // Order
     @Bean
+    public PricingCalculationService pricingCalculationService(
+            PerfumePort perfumePort,
+            ProductVariantPort productVariantPort,
+            OrderCatalogPort orderCatalogPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                PricingCalculationService.class,
+                new PricingCalculationService(perfumePort, productVariantPort, orderCatalogPort),
+                txManager,
+                true);
+    }
+
+    @Bean
     public SubmitOrderCommand submitOrderCommand(
             OrderPort orderPort,
             PerfumePort perfumePort,
             ProductVariantPort productVariantPort,
             OrderCatalogPort orderCatalogPort,
             InventoryService inventoryService,
+            PricingCalculationService pricingCalculationService,
             PlatformTransactionManager txManager) {
         return txProxy(
                 SubmitOrderCommand.class,
                 new DefaultSubmitOrderCommand(
-                        orderPort, perfumePort, productVariantPort, orderCatalogPort, inventoryService),
+                        orderPort, perfumePort, productVariantPort, orderCatalogPort,
+                        inventoryService, pricingCalculationService),
                 txManager,
                 false);
     }

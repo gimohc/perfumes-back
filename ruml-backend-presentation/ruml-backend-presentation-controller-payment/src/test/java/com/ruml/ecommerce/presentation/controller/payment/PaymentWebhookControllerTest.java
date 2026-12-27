@@ -84,7 +84,7 @@ class PaymentWebhookControllerTest {
     private static OrderEntity pendingOrder(String orderId) {
         OrderItem item = new OrderItem(
                 "perfume-1", "var-1", null, null, "SKU-1", 2, new BigDecimal("50.00"), null);
-        return new OrderEntity(new OrderId(orderId), "cust-1", List.of(item), BigDecimal.valueOf(0.15));
+        return new OrderEntity(new OrderId(orderId), "cust-1", List.of(item), new BigDecimal("0.16"));
     }
 
     @Test

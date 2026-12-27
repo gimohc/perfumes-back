@@ -59,7 +59,18 @@ public class OrderController {
         String resolvedCustomerId = (requester != null && requester.userId() != null && !requester.userId().isBlank())
                 ? requester.userId()
                 : DefaultSubmitOrderCommand.GUEST_PREFIX + UUID.randomUUID();
-        SubmitOrderRequest sanitizedRequest = new SubmitOrderRequest(resolvedCustomerId, request.items());
+        SubmitOrderRequest sanitizedRequest = new SubmitOrderRequest(
+                resolvedCustomerId,
+                request.items(),
+                request.country(),
+                request.governorate(),
+                request.city(),
+                request.streetAddress(),
+                request.customerName(),
+                request.customerEmail(),
+                request.customerPhone(),
+                request.promoCode(),
+                request.displayCurrency());
         OrderResponse response = submitOrderCommand.execute(sanitizedRequest);
         return ResponseEntity.ok(response);
     }

@@ -19,11 +19,64 @@ class OrderPricingTest {
                 new OrderId("ord-price-1"),
                 "cust-1",
                 List.of(perfume, freshener),
-                new BigDecimal("0.15"));
+                new BigDecimal("0.16"));
 
         assertEquals(0, new BigDecimal("175.00").compareTo(order.getSubtotal()));
-        assertEquals(0, new BigDecimal("26.25").compareTo(order.getTax()));
-        assertEquals(0, new BigDecimal("201.25").compareTo(order.getTotal()));
+        assertEquals(0, new BigDecimal("28.00").compareTo(order.getTax()));
+        assertEquals(0, new BigDecimal("203.00").compareTo(order.getTotal()));
+        assertEquals(2, order.getTax().scale());
+        assertEquals(2, order.getTotal().scale());
+    }
+
+    @Test
+    void roundsJordanVatHalfUpWithShippingAndDiscount() {
+        OrderItem item = new OrderItem("p-1", null, null, null, null, 1, new BigDecimal("19.99"), null);
+
+        // 19.99 * 0.16 = 3.1984 -> 3.20 (HALF_UP), total = 19.99 + 3.20 + 4.00 = 27.19
+        OrderEntity exclusive = new OrderEntity(
+                new OrderId("ord-price-excl"),
+                "cust-1",
+                List.of(item),
+                "JOD",
+                BigDecimal.ZERO,
+                new BigDecimal("4.00"),
+                new BigDecimal("0.16"),
+                false,
+                "Jordan",
+                "Irbid",
+                null,
+                "University St",
+                "Tariq",
+                "tariq@example.com",
+                "+962790000000");
+
+        assertEquals("JOD", exclusive.getCurrency());
+        assertEquals(new BigDecimal("3.20"), exclusive.getTax());
+        assertEquals(new BigDecimal("4.00"), exclusive.getShippingFee());
+        assertEquals(new BigDecimal("27.19"), exclusive.getTotal());
+        assertEquals("Irbid", exclusive.getGovernorate());
+
+        // Inclusive: 116.00 includes 16% VAT -> tax = 16.00, total = 116.00 + 3.00 = 119.00
+        OrderItem inclItem = new OrderItem("p-2", null, null, null, null, 1, new BigDecimal("116.00"), null);
+        OrderEntity inclusive = new OrderEntity(
+                new OrderId("ord-price-incl"),
+                "cust-1",
+                List.of(inclItem),
+                "JOD",
+                BigDecimal.ZERO,
+                new BigDecimal("3.00"),
+                new BigDecimal("0.16"),
+                true,
+                "Jordan",
+                "Amman",
+                null,
+                "Abdoun",
+                "Tariq",
+                "tariq@example.com",
+                "+962790000000");
+
+        assertEquals(new BigDecimal("16.00"), inclusive.getTax());
+        assertEquals(new BigDecimal("119.00"), inclusive.getTotal());
     }
 
     @Test

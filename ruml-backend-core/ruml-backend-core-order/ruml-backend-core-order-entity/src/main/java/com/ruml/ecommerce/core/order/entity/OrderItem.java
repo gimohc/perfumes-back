@@ -9,6 +9,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -87,8 +88,8 @@ public class OrderItem {
         this.offerId = normalize(offerId);
         this.sku = normalize(sku);
         this.quantity = quantity;
-        this.unitPrice = unitPrice;
-        this.totalPrice = unitPrice.multiply(BigDecimal.valueOf(quantity));
+        this.unitPrice = unitPrice.setScale(2, RoundingMode.HALF_UP);
+        this.totalPrice = this.unitPrice.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP);
         if (customization != null && !customization.isEmpty()) {
             this.customizations.add(customization);
         }

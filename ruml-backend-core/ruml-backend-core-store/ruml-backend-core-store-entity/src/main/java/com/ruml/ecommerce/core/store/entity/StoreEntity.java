@@ -19,6 +19,9 @@ import org.hibernate.type.SqlTypes;
 @jakarta.persistence.Entity
 @Table(name = "stores")
 public class StoreEntity implements Entity<StoreId> {
+
+    public static final BigDecimal DEFAULT_TAX_RATE = new BigDecimal("0.1600");
+    public static final BigDecimal DEFAULT_USD_EXCHANGE_RATE = new BigDecimal("1.4100");
     
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
@@ -75,6 +78,15 @@ public class StoreEntity implements Entity<StoreId> {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "freshener_prices", columnDefinition = "jsonb")
     private Map<String, BigDecimal> freshenerPrices;
+
+    @Column(name = "tax_rate", nullable = false, precision = 5, scale = 4)
+    private BigDecimal taxRate = DEFAULT_TAX_RATE;
+
+    @Column(name = "tax_inclusive", nullable = false)
+    private boolean taxInclusive = false;
+
+    @Column(name = "usd_exchange_rate", nullable = false, precision = 10, scale = 4)
+    private BigDecimal usdExchangeRate = DEFAULT_USD_EXCHANGE_RATE;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -134,6 +146,9 @@ public class StoreEntity implements Entity<StoreId> {
     public int getCarFreshenerMoq() { return carFreshenerMoq; }
     public int getB2bMoq() { return b2bMoq; }
     public Map<String, BigDecimal> getFreshenerPrices() { return freshenerPrices; }
+    public BigDecimal getTaxRate() { return taxRate != null ? taxRate : DEFAULT_TAX_RATE; }
+    public boolean isTaxInclusive() { return taxInclusive; }
+    public BigDecimal getUsdExchangeRate() { return usdExchangeRate != null ? usdExchangeRate : DEFAULT_USD_EXCHANGE_RATE; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public Long getVersion() { return version; }
@@ -169,5 +184,23 @@ public class StoreEntity implements Entity<StoreId> {
         if (carFreshenerMoq != null && carFreshenerMoq > 0) this.carFreshenerMoq = carFreshenerMoq;
         if (b2bMoq != null && b2bMoq > 0) this.b2bMoq = b2bMoq;
         if (freshenerPrices != null) this.freshenerPrices = freshenerPrices;
+    }
+
+    public void updatePricingSettings(BigDecimal taxRate, Boolean taxInclusive, BigDecimal usdExchangeRate) {
+        if (taxRate != null) {
+            if (taxRate.compareTo(BigDecimal.ZERO) < 0 || taxRate.compareTo(BigDecimal.ONE) > 0) {
+                throw new IllegalArgumentException("Tax rate must be between 0 and 1");
+            }
+            this.taxRate = taxRate;
+        }
+        if (taxInclusive != null) {
+            this.taxInclusive = taxInclusive;
+        }
+        if (usdExchangeRate != null) {
+            if (usdExchangeRate.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("USD exchange rate must be positive");
+            }
+            this.usdExchangeRate = usdExchangeRate;
+        }
     }
 }
