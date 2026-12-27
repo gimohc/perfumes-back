@@ -18,6 +18,7 @@ import com.ruml.ecommerce.core.store.factory.response.GetStoreSettingsResponse;
 import com.ruml.ecommerce.core.store.factory.response.UpdateStoreSettingsResponse;
 import com.ruml.ecommerce.core.store.usecase.GetStoreSettingsUseCase;
 import com.ruml.ecommerce.core.store.usecase.UpdateStoreSettingsUseCase;
+import com.ruml.ecommerce.presentation.controller.shared.AuditedAdminAction;
 
 @RestController
 @Tag(name = "Store", description = "Store Settings API")
@@ -43,6 +44,7 @@ public class StoreController {
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "STORE_SETTINGS_UPDATE", resource = "store_settings")
     @Operation(summary = "Update store settings")
     public ResponseEntity<UpdateStoreSettingsResponse> updateStoreSettings(@Valid @RequestBody UpdateStoreSettingsRequest request) {
         UpdateStoreSettingsRequest sanitizedRequest = new UpdateStoreSettingsRequest(

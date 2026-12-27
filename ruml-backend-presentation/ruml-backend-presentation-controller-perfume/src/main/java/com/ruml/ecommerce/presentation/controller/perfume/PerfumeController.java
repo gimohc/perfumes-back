@@ -16,6 +16,7 @@ import com.ruml.ecommerce.core.shared.entity.pagination.PageResult;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
+import com.ruml.ecommerce.presentation.controller.shared.AuditedAdminAction;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -132,6 +133,7 @@ public class PerfumeController {
     @PostMapping
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "PERFUME_CREATE", resource = "perfume")
     @Operation(summary = "Create a new perfume (Admin only)")
     public ResponseEntity<PerfumeReadModel> createPerfume(@Valid @RequestBody PerfumeUpsertRequest request) {
         String id = UUID.randomUUID().toString();
@@ -180,6 +182,7 @@ public class PerfumeController {
     @PutMapping("/{id}")
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "PERFUME_UPDATE", resource = "perfume")
     @Operation(summary = "Update an existing perfume (Admin only)")
     public ResponseEntity<PerfumeReadModel> updatePerfume(
             @PathVariable String id,
@@ -233,6 +236,7 @@ public class PerfumeController {
     @DeleteMapping("/{id}")
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "PERFUME_DELETE", resource = "perfume")
     @Operation(summary = "Delete a perfume (Admin only)")
     public ResponseEntity<Void> deletePerfume(@PathVariable String id) {
         PerfumeId perfumeId = new PerfumeId(id);

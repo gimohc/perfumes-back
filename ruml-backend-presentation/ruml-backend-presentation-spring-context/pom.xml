@@ -19,6 +19,10 @@
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.bucket4j</groupId>
             <artifactId>bucket4j-core</artifactId>
         </dependency>
@@ -93,6 +97,11 @@
         <dependency>
             <groupId>com.ruml.ecommerce</groupId>
             <artifactId>ruml-backend-presentation-security-filter-jwt</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-presentation-controller-shared</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

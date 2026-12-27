@@ -8,6 +8,7 @@ import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 import com.ruml.ecommerce.core.storefront.dao.BottleRepository;
 import com.ruml.ecommerce.core.storefront.entity.BottleEntity;
+import com.ruml.ecommerce.presentation.controller.shared.AuditedAdminAction;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -79,6 +80,7 @@ public class BottleController {
     @PostMapping
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "BOTTLE_CREATE", resource = "bottle")
     @Operation(summary = "Create bottle (Admin only)")
     public ResponseEntity<BottleDto> create(@Valid @RequestBody BottleRequest req) {
         BottleEntity entity = new BottleEntity(
@@ -94,6 +96,7 @@ public class BottleController {
     @PutMapping("/{id}")
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "BOTTLE_UPDATE", resource = "bottle")
     @Operation(summary = "Update bottle (Admin only)")
     public ResponseEntity<BottleDto> update(@PathVariable String id, @Valid @RequestBody BottleRequest req) {
         BottleEntity entity = bottleRepository.findById(id)
@@ -106,6 +109,7 @@ public class BottleController {
     @DeleteMapping("/{id}")
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "BOTTLE_DELETE", resource = "bottle")
     @Operation(summary = "Delete bottle (Admin only)")
     public ResponseEntity<Void> delete(@PathVariable String id) {
         if (!bottleRepository.existsById(id)) {

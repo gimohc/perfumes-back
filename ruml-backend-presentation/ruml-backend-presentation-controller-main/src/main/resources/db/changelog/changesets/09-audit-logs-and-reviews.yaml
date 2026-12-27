@@ -1,0 +1,51 @@
+databaseChangeLog:
+  - changeSet:
+      id: 09-expand-audit-logs-metadata
+      author: antigravity
+      changes:
+        - addColumn:
+            tableName: audit_logs
+            columns:
+              - column:
+                  name: admin_email
+                  type: varchar(255)
+              - column:
+                  name: resource_id
+                  type: varchar(255)
+              - column:
+                  name: before_state
+                  type: text
+              - column:
+                  name: after_state
+                  type: text
+              - column:
+                  name: ip_address
+                  type: varchar(128)
+        - createIndex:
+            indexName: idx_audit_logs_admin_id
+            tableName: audit_logs
+            columns:
+              - column:
+                  name: admin_id
+        - createIndex:
+            indexName: idx_audit_logs_resource
+            tableName: audit_logs
+            columns:
+              - column:
+                  name: resource
+
+  - changeSet:
+      id: 09-expand-reviews-verified-buyer
+      author: antigravity
+      changes:
+        - addColumn:
+            tableName: reviews
+            columns:
+              - column:
+                  name: user_id
+                  type: varchar(255)
+        - sql:
+            sql: >
+              CREATE UNIQUE INDEX IF NOT EXISTS uq_reviews_user_perfume
+                ON reviews (user_id, perfume_id)
+                WHERE user_id IS NOT NULL AND perfume_id IS NOT NULL;

@@ -14,6 +14,7 @@ import com.ruml.ecommerce.presentation.controller.perfume.PerfumeController;
 import com.ruml.ecommerce.presentation.controller.store.StoreController;
 import com.ruml.ecommerce.presentation.controller.storefront.AccountController;
 import com.ruml.ecommerce.presentation.controller.storefront.AdminController;
+import com.ruml.ecommerce.presentation.controller.storefront.AdminInventoryController;
 import com.ruml.ecommerce.presentation.controller.storefront.BottleController;
 import com.ruml.ecommerce.presentation.controller.storefront.CarFreshenerController;
 import com.ruml.ecommerce.presentation.controller.storefront.CartController;
@@ -78,7 +79,8 @@ class RumlApplicationContextTest {
                 ReviewController.class,
                 CartController.class,
                 AccountController.class,
-                AdminController.class
+                AdminController.class,
+                AdminInventoryController.class
         );
     }
 

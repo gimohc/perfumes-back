@@ -1,5 +1,17 @@
 package com.ruml.ecommerce.presentation.controller.storefront;
 
+import com.ruml.ecommerce.core.auth.dao.jpa.AuthRepository;
+import com.ruml.ecommerce.core.order.dao.jpa.OrderRepository;
+import com.ruml.ecommerce.core.order.entity.OrderEntity;
+import com.ruml.ecommerce.core.order.entity.OrderItem;
+import com.ruml.ecommerce.core.order.identity.OrderId;
+import com.ruml.ecommerce.core.perfume.dao.jpa.PerfumeRepository;
+import com.ruml.ecommerce.core.perfume.dao.jpa.ProductVariantRepository;
+import com.ruml.ecommerce.core.perfume.entity.PerfumeEntity;
+import com.ruml.ecommerce.core.perfume.entity.value.BottleVolume;
+import com.ruml.ecommerce.core.perfume.entity.value.Concentration;
+import com.ruml.ecommerce.core.perfume.entity.value.ScentProfile;
+import com.ruml.ecommerce.core.perfume.identity.PerfumeId;
 import com.ruml.ecommerce.core.shared.entity.pagination.PageResult;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
@@ -9,6 +21,7 @@ import com.ruml.ecommerce.core.storefront.entity.ReviewEntity;
 import com.ruml.ecommerce.presentation.controller.storefront.ReviewController.CreateReviewRequest;
 import com.ruml.ecommerce.presentation.controller.storefront.ReviewController.ModerateReviewRequest;
 import com.ruml.ecommerce.presentation.controller.storefront.ReviewController.ReviewDto;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -39,6 +52,22 @@ class ReviewControllerTest {
     @Mock
     private ReviewRepository repository;
 
+    @Mock
+    private OrderRepository orderRepository;
+
+    @Mock
+    private PerfumeRepository perfumeRepository;
+
+    @Mock
+    private ProductVariantRepository variantRepository;
+
+    @Mock
+    private AuthRepository authRepository;
+
+    private ReviewController controller() {
+        return new ReviewController(repository, orderRepository, perfumeRepository, variantRepository, authRepository);
+    }
+
     @AfterEach
     void tearDown() {
         RequesterContextHolder.clearContext();
@@ -52,8 +81,8 @@ class ReviewControllerTest {
         when(repository.search(eq("p-1"), eq("APPROVED"), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(approved)));
 
-        ReviewController controller = new ReviewController(repository);
-        ResponseEntity<PageResult<ReviewDto>> res = controller.list(0, 20, "createdAt", "DESC", "p-1", "PENDING", true);
+        ResponseEntity<PageResult<ReviewDto>> res =
+                controller().list(0, 20, "createdAt", "DESC", "p-1", "PENDING_MODERATION", true);
 
         assertEquals(HttpStatus.OK, res.getStatusCode());
         assertEquals(1, res.getBody().content().size());
@@ -66,55 +95,106 @@ class ReviewControllerTest {
         when(repository.search(isNull(), isNull(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
 
-        ReviewController controller = new ReviewController(repository);
-        controller.list(0, 20, "createdAt", "DESC", null, null, true);
+        controller().list(0, 20, "createdAt", "DESC", null, null, true);
 
         verify(repository).search(isNull(), isNull(), any(Pageable.class));
     }
 
     @Test
-    void customerCreatedReviewStartsPendingAndUnverified() {
+    void customerWithoutDeliveredOrderIsNotVerifiedBuyerEvenIfFlagSpoofed() {
         RequesterContextHolder.setContext(new RequesterContext("buyer-1", Set.of("ROLE_CUSTOMER"), Locale.ENGLISH));
+        when(repository.existsByUserIdAndPerfumeId("buyer-1", "p-1")).thenReturn(false);
+        when(orderRepository.findByCustomerIdOrderByCreatedAtDesc("buyer-1")).thenReturn(List.of());
         when(repository.save(any(ReviewEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ReviewController controller = new ReviewController(repository);
         CreateReviewRequest req = new CreateReviewRequest(
                 "p-1", "Tariq", null, "Amman", null, 5, "Great!", null, null, true, "APPROVED");
-        ResponseEntity<ReviewDto> res = controller.create(req);
+        ResponseEntity<ReviewDto> res = controller().create(req);
 
         assertEquals(HttpStatus.CREATED, res.getStatusCode());
-        assertEquals("PENDING", res.getBody().status());
+        assertEquals("PENDING_MODERATION", res.getBody().status());
         assertFalse(res.getBody().verified());
+        assertFalse(res.getBody().verifiedBuyer());
     }
 
     @Test
-    void adminModerateAndDeleteReviewWork() {
-        ReviewEntity review = new ReviewEntity(
-                "r-2", "p-1", "Omar", null, "Irbid", null, 4,
-                "Good longevity", null, null, false, "PENDING");
-        when(repository.findById("r-2")).thenReturn(Optional.of(review));
+    void customerWithDeliveredOrderReceivesVerifiedBuyerTrueOnPerfumeEndpoint() {
+        RequesterContextHolder.setContext(new RequesterContext("buyer-2", Set.of("ROLE_CUSTOMER"), Locale.ENGLISH));
+        OrderEntity delivered = new OrderEntity(
+                new OrderId("ord-1"), "buyer-2",
+                List.of(new OrderItem("p-1", 1, new BigDecimal("85.00"))),
+                new BigDecimal("0.16"));
+        delivered.markPaid();
+        delivered.startProcessing();
+        delivered.ship("Aramex", "TRK-1");
+        delivered.deliver();
+
+        when(perfumeRepository.existsById(new PerfumeId("p-1"))).thenReturn(true);
+        when(repository.existsByUserIdAndPerfumeId("buyer-2", "p-1")).thenReturn(false);
+        when(orderRepository.findByCustomerIdOrderByCreatedAtDesc("buyer-2")).thenReturn(List.of(delivered));
+        when(variantRepository.findByPerfumeIdAndIsActiveTrueOrderByPriceJodAsc("p-1")).thenReturn(List.of());
         when(repository.save(any(ReviewEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ReviewController controller = new ReviewController(repository);
-        ResponseEntity<ReviewDto> moderated = controller.patch(
-                "r-2", new ModerateReviewRequest("approved", true, 5, "Excellent longevity", null));
+        CreateReviewRequest req = new CreateReviewRequest(
+                null, "Salma", null, "Amman", null, 5, "Long lasting!", null, null, false, "APPROVED");
+        ResponseEntity<ReviewDto> res = controller().createForPerfume("p-1", req);
+
+        assertEquals(HttpStatus.CREATED, res.getStatusCode());
+        assertEquals("PENDING_MODERATION", res.getBody().status());
+        assertTrue(res.getBody().verifiedBuyer());
+        assertTrue(res.getBody().verified());
+    }
+
+    @Test
+    void duplicateReviewBySameUserAndPerfumeIsRejected() {
+        RequesterContextHolder.setContext(new RequesterContext("buyer-1", Set.of("ROLE_CUSTOMER"), Locale.ENGLISH));
+        when(perfumeRepository.existsById(new PerfumeId("p-1"))).thenReturn(true);
+        when(repository.existsByUserIdAndPerfumeId("buyer-1", "p-1")).thenReturn(true);
+
+        CreateReviewRequest req = new CreateReviewRequest(
+                "p-1", "Tariq", null, "Amman", null, 5, "Again", null, null, false, null);
+
+        DomainException ex = assertThrows(DomainException.class, () -> controller().createForPerfume("p-1", req));
+        assertEquals("DUPLICATE_REVIEW", ex.getCode());
+    }
+
+    @Test
+    void adminModerateApproveUpdatesPerfumeAggregateRatingAndCount() {
+        ReviewEntity pending = new ReviewEntity(
+                "r-2", "p-1", "buyer-2", "Omar", null, "Irbid", null, 4,
+                "Good longevity", null, null, true, "PENDING_MODERATION");
+        ReviewEntity otherApproved = new ReviewEntity(
+                "r-3", "p-1", "buyer-3", "Noor", null, "Amman", null, 5,
+                "Masterpiece", null, null, true, "APPROVED");
+        PerfumeEntity perfume = new PerfumeEntity(
+                new PerfumeId("p-1"), "Oud Royal", new BigDecimal("85.00"),
+                new ScentProfile("Oud", "Rose", "Amber"), new BottleVolume(100),
+                Concentration.EAU_DE_PARFUM, 20);
+
+        when(repository.findById("r-2")).thenReturn(Optional.of(pending));
+        when(repository.save(any(ReviewEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(perfumeRepository.findById(new PerfumeId("p-1"))).thenReturn(Optional.of(perfume));
+        when(repository.findByPerfumeIdAndStatusIgnoreCase("p-1", "APPROVED"))
+                .thenReturn(List.of(pending, otherApproved));
+
+        ResponseEntity<ReviewDto> moderated = controller().moderate(
+                "r-2", new ModerateReviewRequest("APPROVE", null, null, null, null, null));
 
         assertEquals(HttpStatus.OK, moderated.getStatusCode());
         assertEquals("APPROVED", moderated.getBody().status());
-        assertTrue(moderated.getBody().verified());
-        assertEquals(5, moderated.getBody().rating());
+        assertEquals(new BigDecimal("4.50"), perfume.getRating());
+        assertEquals(2, perfume.getReviewCount());
+        verify(perfumeRepository).save(perfume);
 
-        when(repository.existsById("r-2")).thenReturn(true);
-        assertEquals(HttpStatus.NO_CONTENT, controller.delete("r-2").getStatusCode());
+        assertEquals(HttpStatus.NO_CONTENT, controller().delete("r-2").getStatusCode());
         verify(repository).deleteById("r-2");
     }
 
     @Test
     void getByIdThrowsWhenReviewMissing() {
         when(repository.findById("missing")).thenReturn(Optional.empty());
-        ReviewController controller = new ReviewController(repository);
 
-        DomainException ex = assertThrows(DomainException.class, () -> controller.getById("missing"));
+        DomainException ex = assertThrows(DomainException.class, () -> controller().getById("missing"));
         assertEquals("REVIEW_NOT_FOUND", ex.getCode());
     }
 }

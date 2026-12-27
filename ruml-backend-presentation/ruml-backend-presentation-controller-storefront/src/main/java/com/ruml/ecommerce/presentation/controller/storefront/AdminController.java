@@ -22,6 +22,7 @@ import com.ruml.ecommerce.core.shared.exception.DomainException;
 import com.ruml.ecommerce.core.shared.port.EventPublisherPort;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
+import com.ruml.ecommerce.presentation.controller.shared.AuditedAdminAction;
 import com.ruml.ecommerce.core.support.dao.jpa.SupportRepository;
 import com.ruml.ecommerce.core.support.entity.ContactMessageEntity;
 import com.ruml.ecommerce.core.support.function.EmailSender;
@@ -162,6 +163,7 @@ public class AdminController {
 
     @PatchMapping("/orders/{id}/status")
     @Transactional
+    @AuditedAdminAction(action = "ORDER_STATUS_UPDATE", resource = "order")
     @Operation(summary = "Update order status (Admin only)")
     public ResponseEntity<AdminOrderDto> updateOrderStatus(
             @PathVariable String id,
@@ -172,6 +174,7 @@ public class AdminController {
 
     @PostMapping("/orders/{id}/verify-cliq")
     @Transactional
+    @AuditedAdminAction(action = "ORDER_VERIFY_CLIQ", resource = "order")
     @Operation(summary = "Verify CliQ bank transfer and transition order to PAID (Admin only)")
     public ResponseEntity<AdminOrderDto> verifyCliq(@PathVariable String id) {
         RequesterContext ctx = RequesterContextHolder.getContext();
@@ -182,6 +185,7 @@ public class AdminController {
 
     @PostMapping("/orders/{id}/process")
     @Transactional
+    @AuditedAdminAction(action = "ORDER_PROCESS", resource = "order")
     @Operation(summary = "Mark a paid order as PROCESSING (Admin only)")
     public ResponseEntity<AdminOrderDto> startProcessing(@PathVariable String id) {
         OrderEntity saved = updateOrderStatusUseCase.updateStatus(id, OrderStatus.PROCESSING);
@@ -190,6 +194,7 @@ public class AdminController {
 
     @PostMapping("/orders/{id}/ship")
     @Transactional
+    @AuditedAdminAction(action = "ORDER_SHIP", resource = "order")
     @Operation(summary = "Ship an order with required carrier and tracking number (Admin only)")
     public ResponseEntity<AdminOrderDto> shipOrder(
             @PathVariable String id,
@@ -200,6 +205,7 @@ public class AdminController {
 
     @PostMapping("/orders/{id}/deliver")
     @Transactional
+    @AuditedAdminAction(action = "ORDER_DELIVER", resource = "order")
     @Operation(summary = "Mark a shipped order as DELIVERED (Admin only)")
     public ResponseEntity<AdminOrderDto> deliverOrder(@PathVariable String id) {
         OrderEntity saved = updateOrderStatusUseCase.deliver(id);
@@ -208,6 +214,7 @@ public class AdminController {
 
     @PostMapping("/orders/{id}/refund")
     @Transactional
+    @AuditedAdminAction(action = "ORDER_REFUND", resource = "order")
     @Operation(summary = "Refund an order via Tap Refunds API or manual CliQ refund (Admin only)")
     public ResponseEntity<AdminOrderDto> refundOrder(
             @PathVariable String id,
@@ -307,20 +314,6 @@ public class AdminController {
         return ResponseEntity.ok(top);
     }
 
-    @GetMapping("/inventory")
-    @Transactional(readOnly = true)
-    @Operation(summary = "List inventory items (paginated)")
-    public ResponseEntity<PageResult<InventoryDto>> getInventory(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size,
-            @RequestParam(defaultValue = "createdAt") String sortBy,
-            @RequestParam(defaultValue = "DESC") String sortDirection) {
-        PageQuery query = new PageQuery(page, size, sortBy, sortDirection);
-        Pageable pageable = PaginationMapper.toPageable(query, INVENTORY_SORT_FIELDS);
-        Page<InventoryItemEntity> result = inventoryRepository.findAll(pageable);
-        return ResponseEntity.ok(PaginationMapper.toPageResult(result, InventoryDto::from));
-    }
-
     @GetMapping("/users")
     @Transactional(readOnly = true)
     @Operation(summary = "List users (paginated)")
@@ -337,6 +330,7 @@ public class AdminController {
 
     @PatchMapping("/users/{id}/role")
     @Transactional
+    @AuditedAdminAction(action = "USER_ROLE_UPDATE", resource = "user")
     @Operation(summary = "Update user role (Super Admin / Admin)")
     public ResponseEntity<AdminUserDto> updateUserRole(
             @PathVariable String id,
@@ -364,6 +358,7 @@ public class AdminController {
 
     @PostMapping("/messages/{id}/reply")
     @Transactional
+    @AuditedAdminAction(action = "MESSAGE_REPLY", resource = "contact_message")
     @Operation(summary = "Record an admin reply to a contact message")
     public ResponseEntity<MessageReplyDto> replyToMessage(
             @PathVariable String id,

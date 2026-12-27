@@ -8,6 +8,7 @@ import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 import com.ruml.ecommerce.core.storefront.dao.ScentNoteRepository;
 import com.ruml.ecommerce.core.storefront.entity.ScentNoteEntity;
+import com.ruml.ecommerce.presentation.controller.shared.AuditedAdminAction;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -78,6 +79,7 @@ public class NoteController {
     @PostMapping
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "NOTE_CREATE", resource = "scent_note")
     @Operation(summary = "Create scent note (Admin only)")
     public ResponseEntity<NoteDto> create(@Valid @RequestBody NoteRequest req) {
         ScentNoteEntity entity = new ScentNoteEntity(
@@ -97,6 +99,7 @@ public class NoteController {
     @PutMapping("/{id}")
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "NOTE_UPDATE", resource = "scent_note")
     @Operation(summary = "Update scent note (Admin only)")
     public ResponseEntity<NoteDto> update(@PathVariable String id, @Valid @RequestBody NoteRequest req) {
         ScentNoteEntity entity = repository.findById(id)
@@ -110,6 +113,7 @@ public class NoteController {
     @DeleteMapping("/{id}")
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "NOTE_DELETE", resource = "scent_note")
     @Operation(summary = "Delete scent note (Admin only)")
     public ResponseEntity<Void> delete(@PathVariable String id) {
         if (!repository.existsById(id)) {

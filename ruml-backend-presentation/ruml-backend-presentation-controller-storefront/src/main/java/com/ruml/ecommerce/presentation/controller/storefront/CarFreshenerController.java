@@ -8,6 +8,7 @@ import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 import com.ruml.ecommerce.core.storefront.dao.CarFreshenerRepository;
 import com.ruml.ecommerce.core.storefront.entity.CarFreshenerEntity;
+import com.ruml.ecommerce.presentation.controller.shared.AuditedAdminAction;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -79,6 +80,7 @@ public class CarFreshenerController {
     @PostMapping
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "CAR_FRESHENER_CREATE", resource = "car_freshener")
     @Operation(summary = "Create car freshener (Admin only)")
     public ResponseEntity<CarFreshenerDto> create(@Valid @RequestBody CarFreshenerRequest req) {
         CarFreshenerEntity entity = new CarFreshenerEntity(
@@ -94,6 +96,7 @@ public class CarFreshenerController {
     @PutMapping("/{id}")
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "CAR_FRESHENER_UPDATE", resource = "car_freshener")
     @Operation(summary = "Update car freshener (Admin only)")
     public ResponseEntity<CarFreshenerDto> update(@PathVariable String id, @Valid @RequestBody CarFreshenerRequest req) {
         CarFreshenerEntity entity = repository.findById(id)
@@ -106,6 +109,7 @@ public class CarFreshenerController {
     @DeleteMapping("/{id}")
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "CAR_FRESHENER_DELETE", resource = "car_freshener")
     @Operation(summary = "Delete car freshener (Admin only)")
     public ResponseEntity<Void> delete(@PathVariable String id) {
         if (!repository.existsById(id)) {
