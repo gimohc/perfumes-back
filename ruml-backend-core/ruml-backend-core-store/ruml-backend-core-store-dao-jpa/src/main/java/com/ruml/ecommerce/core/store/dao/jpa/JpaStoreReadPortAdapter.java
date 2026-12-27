@@ -28,7 +28,18 @@ public class JpaStoreReadPortAdapter implements StoreReadPort {
                 entity.getMinimumOrderQuantity(),
                 entity.getFreeShippingThreshold(),
                 entity.getContactEmail(),
-                entity.getContactPhone()
+                entity.getContactPhone(),
+                entity.getAddressEn(),
+                entity.getAddressAr(),
+                entity.getDeliveryFees(),
+                entity.getWorkingHours(),
+                entity.getHolidays(),
+                entity.getCliqAlias(),
+                entity.getCliqBankEn(),
+                entity.getCliqBankAr(),
+                entity.getCarFreshenerMoq(),
+                entity.getB2bMoq(),
+                entity.getFreshenerPrices()
         );
     }
 }

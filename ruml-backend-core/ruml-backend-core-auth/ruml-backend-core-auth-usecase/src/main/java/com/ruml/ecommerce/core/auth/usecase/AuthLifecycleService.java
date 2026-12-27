@@ -1,0 +1,140 @@
+package com.ruml.ecommerce.core.auth.usecase;
+
+import com.ruml.ecommerce.core.auth.entity.AuthEntity;
+import com.ruml.ecommerce.core.auth.factory.request.RegisterRequest;
+import com.ruml.ecommerce.core.auth.factory.request.ResetPasswordRequest;
+import com.ruml.ecommerce.core.auth.factory.response.LoginResponse;
+import com.ruml.ecommerce.core.auth.factory.response.RefreshTokenRotationResult;
+import com.ruml.ecommerce.core.auth.factory.response.UserSummary;
+import com.ruml.ecommerce.core.auth.function.PasswordHasher;
+import com.ruml.ecommerce.core.auth.function.TokenGenerator;
+import com.ruml.ecommerce.core.auth.identity.AuthId;
+import com.ruml.ecommerce.core.auth.port.AuthPort;
+import com.ruml.ecommerce.core.shared.exception.DomainException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Locale;
+import java.util.UUID;
+
+public class AuthLifecycleService {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final Duration RESET_TOKEN_TTL = Duration.ofHours(1);
+
+    private final AuthPort authPort;
+    private final PasswordHasher passwordHasher;
+    private final TokenGenerator tokenGenerator;
+    private final RefreshTokenService refreshTokenService;
+
+    public AuthLifecycleService(
+            AuthPort authPort,
+            PasswordHasher passwordHasher,
+            TokenGenerator tokenGenerator,
+            RefreshTokenService refreshTokenService) {
+        this.authPort = authPort;
+        this.passwordHasher = passwordHasher;
+        this.tokenGenerator = tokenGenerator;
+        this.refreshTokenService = refreshTokenService;
+    }
+
+    public AuthSessionIssue register(RegisterRequest request) {
+        String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
+        if (authPort.existsByEmailIgnoreCase(normalizedEmail)) {
+            throw new DomainException("CONFLICT", "An account with this email already exists");
+        }
+
+        String id = UUID.randomUUID().toString();
+        String passwordHash = passwordHasher.hash(request.password());
+        AuthEntity auth = new AuthEntity(
+                new AuthId(id),
+                normalizedEmail,
+                passwordHash,
+                AuthEntity.DEFAULT_ROLE,
+                trimToNull(request.name()),
+                trimToNull(request.phone())
+        );
+        auth.issueVerificationToken(generateOpaqueToken());
+        AuthEntity saved = authPort.save(auth);
+
+        String accessToken = tokenGenerator.generateToken(saved.getId().value(), saved.getRole());
+        String refreshToken = refreshTokenService.issueRefreshToken(saved.getId().value());
+        return new AuthSessionIssue(accessToken, refreshToken, toUserSummary(saved));
+    }
+
+    public String issueRefreshToken(String userId) {
+        return refreshTokenService.issueRefreshToken(userId);
+    }
+
+    public AuthSessionIssue refresh(String rawRefreshToken) {
+        RefreshTokenRotationResult rotation = refreshTokenService.rotateRefreshToken(rawRefreshToken);
+        AuthEntity auth = authPort.findById(new AuthId(rotation.userId()))
+                .orElseThrow(() -> new DomainException("UNAUTHORIZED", "Account no longer exists"));
+        String accessToken = tokenGenerator.generateToken(auth.getId().value(), auth.getRole());
+        return new AuthSessionIssue(accessToken, rotation.refreshToken(), toUserSummary(auth));
+    }
+
+    public void revokeRefreshToken(String rawRefreshToken) {
+        refreshTokenService.revokeRefreshToken(rawRefreshToken);
+    }
+
+    public void requestPasswordReset(String email) {
+        if (email == null || email.isBlank()) {
+            return;
+        }
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+        authPort.findByEmail(normalizedEmail).ifPresent(auth -> {
+            auth.issueResetToken(generateOpaqueToken(), Instant.now().plus(RESET_TOKEN_TTL));
+            authPort.save(auth);
+            // SMTP delivery is intentionally stubbed behind EmailSender port for Phase 3.
+        });
+    }
+
+    public void resetPassword(ResetPasswordRequest request) {
+        AuthEntity auth = authPort.findByResetToken(request.token())
+                .orElseThrow(() -> new DomainException("INVALID_TOKEN", "Invalid or expired reset token"));
+        if (auth.getResetTokenExpiresAt() == null || auth.getResetTokenExpiresAt().isBefore(Instant.now())) {
+            auth.clearResetToken();
+            authPort.save(auth);
+            throw new DomainException("INVALID_TOKEN", "Reset token has expired");
+        }
+        auth.updatePasswordHash(passwordHasher.hash(request.newPassword()));
+        auth.clearResetToken();
+        authPort.save(auth);
+        refreshTokenService.revokeAllForUser(auth.getId().value());
+    }
+
+    public void verifyEmail(String token) {
+        AuthEntity auth = authPort.findByVerificationToken(token)
+                .orElseThrow(() -> new DomainException("INVALID_TOKEN", "Invalid verification token"));
+        auth.markEmailVerified();
+        authPort.save(auth);
+    }
+
+    public static UserSummary toUserSummary(AuthEntity auth) {
+        return new UserSummary(
+                auth.getId().value(),
+                auth.getEmail(),
+                auth.getName(),
+                auth.getPhone(),
+                auth.getRole()
+        );
+    }
+
+    private static String generateOpaqueToken() {
+        byte[] bytes = new byte[32];
+        SECURE_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    public record AuthSessionIssue(String accessToken, String refreshToken, UserSummary user) {}
+}

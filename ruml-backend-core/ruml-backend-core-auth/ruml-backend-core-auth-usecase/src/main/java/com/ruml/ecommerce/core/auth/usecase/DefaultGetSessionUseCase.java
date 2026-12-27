@@ -24,6 +24,12 @@ public class DefaultGetSessionUseCase implements GetSessionUseCase {
         AuthEntity auth = authPort.findById(new AuthId(input.userId()))
                 .orElseThrow(() -> new DomainException("USER_NOT_FOUND", "User not found"));
 
-        return new GetSessionResponse(auth.getId().value(), auth.getEmail(), auth.getRole());
+        return new GetSessionResponse(
+                auth.getId().value(),
+                auth.getEmail(),
+                auth.getRole(),
+                auth.getName(),
+                auth.getPhone(),
+                auth.isEmailVerified());
     }
 }

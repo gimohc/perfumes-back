@@ -5,3 +5,5 @@ databaseChangeLog:
       file: db/changelog/changesets/02-seed-data.yaml
   - include:
       file: db/changelog/changesets/03-refresh-tokens.yaml
+  - include:
+      file: db/changelog/changesets/04-storefront-catalog-and-account.yaml

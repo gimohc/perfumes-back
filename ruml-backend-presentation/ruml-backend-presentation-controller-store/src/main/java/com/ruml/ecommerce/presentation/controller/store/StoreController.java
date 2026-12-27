@@ -51,7 +51,18 @@ public class StoreController {
                 request.minimumOrderQuantity(),
                 request.freeShippingThreshold(),
                 request.contactEmail(),
-                request.contactPhone()
+                request.contactPhone(),
+                request.addressEn(),
+                request.addressAr(),
+                request.deliveryFees(),
+                request.workingHours(),
+                request.holidays(),
+                request.cliqAlias(),
+                request.cliqBankEn(),
+                request.cliqBankAr(),
+                request.carFreshenerMoq(),
+                request.b2bMoq(),
+                request.freshenerPrices()
         );
         UpdateStoreSettingsResponse response = updateStoreSettingsUseCase.execute(sanitizedRequest);
         return ResponseEntity.ok(response);

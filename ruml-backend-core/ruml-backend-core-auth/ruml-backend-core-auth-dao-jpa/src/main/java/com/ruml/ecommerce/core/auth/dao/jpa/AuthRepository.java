@@ -9,4 +9,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface AuthRepository extends JpaRepository<AuthEntity, AuthId> {
     Optional<AuthEntity> findByEmail(String email);
+    Optional<AuthEntity> findByEmailIgnoreCase(String email);
+    boolean existsByEmailIgnoreCase(String email);
+    Optional<AuthEntity> findByVerificationToken(String verificationToken);
+    Optional<AuthEntity> findByResetToken(String resetToken);
 }

@@ -3,6 +3,7 @@ package com.ruml.ecommerce.core.auth.usecase;
 import com.ruml.ecommerce.core.auth.entity.AuthEntity;
 import com.ruml.ecommerce.core.auth.factory.request.LoginRequest;
 import com.ruml.ecommerce.core.auth.factory.response.LoginResponse;
+import com.ruml.ecommerce.core.auth.factory.response.UserSummary;
 import com.ruml.ecommerce.core.auth.function.PasswordHasher;
 import com.ruml.ecommerce.core.auth.function.TokenGenerator;
 import com.ruml.ecommerce.core.auth.port.AuthPort;
@@ -39,6 +40,12 @@ public class DefaultLoginUseCase implements LoginUseCase {
         }
 
         String token = tokenGenerator.generateToken(auth.getId().value(), auth.getRole());
-        return new LoginResponse(token);
+        UserSummary user = new UserSummary(
+                auth.getId().value(),
+                auth.getEmail(),
+                auth.getName(),
+                auth.getPhone(),
+                auth.getRole());
+        return new LoginResponse(token, user);
     }
 }

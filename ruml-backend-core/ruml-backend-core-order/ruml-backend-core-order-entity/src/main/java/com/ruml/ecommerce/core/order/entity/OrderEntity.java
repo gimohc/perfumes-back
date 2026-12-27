@@ -155,4 +155,11 @@ public class OrderEntity implements Entity<OrderId> {
         }
         this.status = OrderStatus.CONFIRMED;
     }
+
+    public void updateStatus(OrderStatus newStatus) {
+        if (newStatus == null) {
+            throw new IllegalArgumentException("Order status must not be null");
+        }
+        this.status = newStatus;
+    }
 }

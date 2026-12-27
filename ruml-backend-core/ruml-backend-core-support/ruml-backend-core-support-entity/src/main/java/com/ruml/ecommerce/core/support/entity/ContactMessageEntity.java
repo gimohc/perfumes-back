@@ -31,6 +31,18 @@ public class ContactMessageEntity implements Entity<SupportId> {
     @Column(name = "replied", nullable = false)
     private boolean replied;
 
+    @Column(name = "name")
+    private String name;
+
+    @Column(name = "phone", length = 50)
+    private String phone;
+
+    @Column(name = "reply_body", columnDefinition = "text")
+    private String replyBody;
+
+    @Column(name = "replied_at")
+    private Instant repliedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -46,10 +58,16 @@ public class ContactMessageEntity implements Entity<SupportId> {
     }
 
     public ContactMessageEntity(SupportId id, String senderEmail, String subject, String messageBody) {
+        this(id, senderEmail, subject, messageBody, null, null);
+    }
+
+    public ContactMessageEntity(SupportId id, String senderEmail, String subject, String messageBody, String name, String phone) {
         this.id = id;
         this.senderEmail = senderEmail;
         this.subject = subject;
         this.messageBody = messageBody;
+        this.name = name;
+        this.phone = phone;
         this.replied = false;
     }
 
@@ -76,11 +94,22 @@ public class ContactMessageEntity implements Entity<SupportId> {
     public String getSubject() { return subject; }
     public String getMessageBody() { return messageBody; }
     public boolean isReplied() { return replied; }
+    public String getName() { return name; }
+    public String getPhone() { return phone; }
+    public String getReplyBody() { return replyBody; }
+    public Instant getRepliedAt() { return repliedAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public Long getVersion() { return version; }
 
     public void markAsReplied() {
         this.replied = true;
+        this.repliedAt = Instant.now();
+    }
+
+    public void reply(String replyBody) {
+        this.replyBody = replyBody;
+        this.replied = true;
+        this.repliedAt = Instant.now();
     }
 }

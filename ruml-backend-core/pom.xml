@@ -21,5 +21,6 @@
         <module>ruml-backend-core-b2b</module>
         <module>ruml-backend-core-inventory</module>
         <module>ruml-backend-core-payment</module>
+        <module>ruml-backend-core-storefront</module>
     </modules>
 </project>
