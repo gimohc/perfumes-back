@@ -41,9 +41,14 @@ public class PaymentWebhookController {
 
     public static final String HASHSTRING_HEADER = "hashstring";
     private static final int MAX_TRACKED_EVENTS = 10_000;
+    private static final Set<String> SUCCESS_STATUSES = Set.of(
+            "CAPTURED", "PAID", "SUCCESS");
     private static final Set<String> FAILURE_STATUSES = Set.of(
             "FAILED", "DECLINED", "CANCELLED", "ABANDONED", "VOID", "RESTRICTED", "TIMEDOUT");
-    private static final Set<OrderStatus> CANCELLABLE_ORDER_STATUSES = Set.of(
+    private static final Set<OrderStatus> PAYABLE_ORDER_STATUSES = Set.of(
+            OrderStatus.PENDING_PAYMENT, OrderStatus.PENDING, OrderStatus.PAYMENT_AUTHORIZED,
+            OrderStatus.AWAITING_CLIQ_VERIFICATION);
+    private static final Set<OrderStatus> FAILABLE_ORDER_STATUSES = Set.of(
             OrderStatus.PENDING_PAYMENT, OrderStatus.PENDING, OrderStatus.PAYMENT_AUTHORIZED);
     private static final Logger log = LoggerFactory.getLogger(PaymentWebhookController.class);
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
@@ -134,8 +139,12 @@ public class PaymentWebhookController {
         }
 
         boolean isDuplicate = processedEventKeys.contains(idempotencyKey);
-        if (!isDuplicate && normalizedStatus != null && FAILURE_STATUSES.contains(normalizedStatus)) {
-            handlePaymentFailure(chargeId, paymentIntentId, orderId, normalizedStatus);
+        if (!isDuplicate && normalizedStatus != null) {
+            if (SUCCESS_STATUSES.contains(normalizedStatus)) {
+                handlePaymentSuccess(chargeId, paymentIntentId, orderId, normalizedStatus);
+            } else if (FAILURE_STATUSES.contains(normalizedStatus)) {
+                handlePaymentFailure(chargeId, paymentIntentId, orderId, normalizedStatus);
+            }
         }
 
         boolean newlyRecorded = processedEventKeys.add(idempotencyKey);
@@ -165,6 +174,58 @@ public class PaymentWebhookController {
         return ResponseEntity.ok(body);
     }
 
+    private void handlePaymentSuccess(
+            String chargeId, String paymentIntentId, String orderId, String normalizedStatus) {
+        transactionTemplate.executeWithoutResult(txStatus -> {
+            String resolvedOrderId = orderId;
+            if (paymentIntentId != null) {
+                PaymentIntentEntity intent = paymentIntentPort.findById(new PaymentIntentId(paymentIntentId))
+                        .orElse(null);
+                if (intent != null) {
+                    if (intent.getStatus() == PaymentStatus.SUCCESS
+                            || intent.getStatus() == PaymentStatus.REFUNDED
+                            || intent.getStatus() == PaymentStatus.PARTIALLY_REFUNDED) {
+                        log.info("Ignoring duplicate {} webhook for already succeeded paymentIntentId={} chargeId={}",
+                                normalizedStatus, paymentIntentId, chargeId);
+                        resolvedOrderId = intent.getOrderId();
+                    } else {
+                        intent.markAsSuccess(chargeId);
+                        paymentIntentPort.save(intent);
+                        resolvedOrderId = intent.getOrderId();
+                    }
+                } else {
+                    log.warn("PaymentIntent not found for Tap success webhook paymentIntentId={} chargeId={}",
+                            paymentIntentId, chargeId);
+                }
+            }
+
+            if (resolvedOrderId == null) {
+                log.warn("No orderId resolved for Tap success webhook paymentIntentId={} chargeId={}",
+                        paymentIntentId, chargeId);
+                return;
+            }
+
+            OrderEntity order = orderPort.findById(new OrderId(resolvedOrderId)).orElse(null);
+            if (order == null) {
+                log.warn("Order not found for Tap success webhook orderId={} chargeId={}",
+                        resolvedOrderId, chargeId);
+                return;
+            }
+
+            if (!PAYABLE_ORDER_STATUSES.contains(order.getStatus())) {
+                log.info("Skipping markPaid for orderId={} in status={} on {} webhook",
+                        resolvedOrderId, order.getStatus(), normalizedStatus);
+                return;
+            }
+
+            order.markPaid();
+            orderPort.save(order);
+            inventoryService.deductReserved(
+                    order.getId().value(),
+                    "payment-webhook:tap");
+        });
+    }
+
     private void handlePaymentFailure(
             String chargeId, String paymentIntentId, String orderId, String normalizedStatus) {
         transactionTemplate.executeWithoutResult(txStatus -> {
@@ -173,12 +234,18 @@ public class PaymentWebhookController {
                 PaymentIntentEntity intent = paymentIntentPort.findById(new PaymentIntentId(paymentIntentId))
                         .orElse(null);
                 if (intent != null) {
-                    if (intent.getStatus() == PaymentStatus.SUCCESS) {
+                    if (intent.getStatus() == PaymentStatus.SUCCESS
+                            || intent.getStatus() == PaymentStatus.REFUNDED
+                            || intent.getStatus() == PaymentStatus.PARTIALLY_REFUNDED) {
                         log.warn("Ignoring {} webhook for already succeeded paymentIntentId={} chargeId={}",
                                 normalizedStatus, paymentIntentId, chargeId);
                         return;
                     }
-                    intent.markAsFailed(chargeId);
+                    if ("TIMEDOUT".equals(normalizedStatus)) {
+                        intent.markAsExpired();
+                    } else {
+                        intent.markAsFailed(chargeId);
+                    }
                     paymentIntentPort.save(intent);
                     resolvedOrderId = intent.getOrderId();
                 } else {
@@ -200,13 +267,13 @@ public class PaymentWebhookController {
                 return;
             }
 
-            if (!CANCELLABLE_ORDER_STATUSES.contains(order.getStatus())) {
-                log.info("Skipping cancellation/release for orderId={} in status={} on {} webhook",
+            if (!FAILABLE_ORDER_STATUSES.contains(order.getStatus())) {
+                log.info("Skipping payment failure/release for orderId={} in status={} on {} webhook",
                         resolvedOrderId, order.getStatus(), normalizedStatus);
                 return;
             }
 
-            order.updateStatus(OrderStatus.CANCELLED);
+            order.markPaymentFailed();
             orderPort.save(order);
             inventoryService.releaseForOrder(
                     order.getId().value(),

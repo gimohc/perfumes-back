@@ -1,0 +1,31 @@
+databaseChangeLog:
+  - changeSet:
+      id: 08-add-orders-lifecycle-and-refund-fields
+      author: antigravity
+      changes:
+        - addColumn:
+            tableName: orders
+            columns:
+              - column:
+                  name: payment_method
+                  type: varchar(32)
+              - column:
+                  name: cliq_sender_ref
+                  type: varchar(255)
+              - column:
+                  name: refunded_amount
+                  type: decimal(19, 2)
+                  defaultValueNumeric: 0.00
+                  constraints:
+                    nullable: false
+              - column:
+                  name: refund_reason
+                  type: varchar(500)
+              - column:
+                  name: refund_reference
+                  type: varchar(255)
+        - sql:
+            sql: >
+              ALTER TABLE orders
+                ADD CONSTRAINT chk_orders_refunded_amount_non_negative CHECK (refunded_amount >= 0),
+                ADD CONSTRAINT chk_orders_refunded_lte_total CHECK (refunded_amount <= total);

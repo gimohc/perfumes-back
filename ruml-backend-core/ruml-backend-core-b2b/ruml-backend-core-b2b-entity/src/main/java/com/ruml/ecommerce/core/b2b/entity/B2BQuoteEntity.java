@@ -89,6 +89,7 @@ public class B2BQuoteEntity implements Entity<B2BQuoteId> {
         if (this.status != QuoteStatus.SUBMITTED && this.status != QuoteStatus.IN_NEGOTIATION) {
             throw new DomainException("INVALID_TRANSITION", "Quote must be SUBMITTED or IN_NEGOTIATION to negotiate");
         }
+        validateTerms(terms, Instant.now());
         this.terms = terms;
         this.status = QuoteStatus.IN_NEGOTIATION;
     }
@@ -97,6 +98,7 @@ public class B2BQuoteEntity implements Entity<B2BQuoteId> {
         if (this.status != QuoteStatus.IN_NEGOTIATION) {
             throw new DomainException("INVALID_TRANSITION", "Only quotes IN_NEGOTIATION can be approved");
         }
+        validateTerms(this.terms, Instant.now());
         this.status = QuoteStatus.APPROVED;
     }
     
@@ -105,6 +107,38 @@ public class B2BQuoteEntity implements Entity<B2BQuoteId> {
             throw new DomainException("INVALID_TRANSITION", "Quote must be SUBMITTED or IN_NEGOTIATION to reject");
         }
         this.status = QuoteStatus.REJECTED;
+    }
+
+    public void markConverted() {
+        if (this.status != QuoteStatus.APPROVED) {
+            throw new DomainException("INVALID_TRANSITION", "Only APPROVED quotes can be converted to an order");
+        }
+        validateTerms(this.terms, Instant.now());
+        int totalQuantity = this.items.stream()
+                .mapToInt(QuoteItem::requestedQuantity)
+                .sum();
+        if (totalQuantity < this.terms.minOrderQuantity()) {
+            throw new DomainException(
+                    "MOQ_NOT_MET",
+                    "Requested total quantity (" + totalQuantity
+                            + ") is below negotiated minimum order quantity (" + this.terms.minOrderQuantity() + ")");
+        }
+        this.status = QuoteStatus.CONVERTED;
+    }
+
+    private static void validateTerms(NegotiatedTerms terms, Instant now) {
+        if (terms == null) {
+            throw new DomainException("INVALID_TERMS", "Negotiated terms are required");
+        }
+        if (terms.customPrice() == null || terms.customPrice().signum() <= 0) {
+            throw new DomainException("INVALID_TERMS", "Custom price must be greater than zero");
+        }
+        if (terms.minOrderQuantity() <= 0) {
+            throw new DomainException("INVALID_TERMS", "Minimum order quantity must be greater than zero");
+        }
+        if (terms.expirationDate() == null || !terms.expirationDate().isAfter(now)) {
+            throw new DomainException("QUOTE_EXPIRED", "Quote expiration date must be in the future");
+        }
     }
 
     @PrePersist

@@ -222,7 +222,7 @@ class TapPaymentsAdapterTest {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v2/charges", exchange -> {
             capturedBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-            byte[] resp = "{\"id\":\"chg_1\",\"transaction\":{\"url\":\"https://checkout.tap.company/live\"}}"
+            byte[] resp = "{\"id\":\"chg_1\",\"transaction\":{\"url\":\"https://sandbox.payments.tap.company/live\"}}"
                     .getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, resp.length);
             try (OutputStream os = exchange.getResponseBody()) {
@@ -244,7 +244,7 @@ class TapPaymentsAdapterTest {
             PaymentIntentEntity intent = new PaymentIntentEntity(
                     new PaymentIntentId("pi_1"), "ord_1", new BigDecimal("50.00"), "JOD", "idem-1");
 
-            assertEquals("https://checkout.tap.company/live", adapter.generatePaymentUrl(intent));
+            assertEquals("https://sandbox.payments.tap.company/live", adapter.generatePaymentUrl(intent));
             JsonNode req = new ObjectMapper().readTree(capturedBody.get());
             assertNull(req.get("post"));
         } finally {
@@ -303,6 +303,47 @@ class TapPaymentsAdapterTest {
 
             bodyRef.set("{\"id\":\"chg_1\",\"transaction\":{\"url\":\"http://insecure.example/pay\"}}");
             assertThrows(IllegalStateException.class, () -> adapter.generatePaymentUrl(intent));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void createRefundCallsTapRefundsApiAndReturnsRefundId() throws Exception {
+        AtomicReference<String> capturedAuth = new AtomicReference<>();
+        AtomicReference<String> capturedPath = new AtomicReference<>();
+        AtomicReference<String> capturedBody = new AtomicReference<>();
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v2/refunds", exchange -> {
+            capturedAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            capturedPath.set(exchange.getRequestURI().getPath());
+            capturedBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] resp = "{\"id\":\"re_LIVE123\",\"status\":\"PENDING\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, resp.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(resp);
+            }
+        });
+        server.start();
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v2";
+            TapPaymentsAdapter adapter = new TapPaymentsAdapter(
+                    TEST_SECRET, "sk_test_refund", baseUrl, "https://rumlparfum.jo/checkout", "",
+                    null, HttpClient.newHttpClient());
+            PaymentIntentEntity intent = new PaymentIntentEntity(
+                    new PaymentIntentId("pi_ref_1"), "ord_ref_1", new BigDecimal("50.00"), "JOD", "idem-ref");
+            intent.markAsSuccess("chg_REF123");
+
+            String refundId = adapter.createRefund(intent, new BigDecimal("25.00"), "damaged_item");
+            assertEquals("re_LIVE123", refundId);
+            assertEquals("Bearer sk_test_refund", capturedAuth.get());
+            assertEquals("/v2/refunds", capturedPath.get());
+            JsonNode req = new ObjectMapper().readTree(capturedBody.get());
+            assertEquals("chg_REF123", req.path("charge_id").asText());
+            assertEquals(0, new BigDecimal("25.00").compareTo(req.path("amount").decimalValue()));
+            assertEquals("JOD", req.path("currency").asText());
+            assertEquals("damaged_item", req.path("reason").asText());
         } finally {
             server.stop(0);
         }

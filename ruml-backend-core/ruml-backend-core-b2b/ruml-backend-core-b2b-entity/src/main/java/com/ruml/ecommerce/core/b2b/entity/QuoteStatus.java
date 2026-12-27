@@ -6,5 +6,6 @@ public enum QuoteStatus {
     IN_NEGOTIATION,
     APPROVED,
     REJECTED,
-    EXPIRED
+    EXPIRED,
+    CONVERTED
 }

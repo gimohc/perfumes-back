@@ -145,6 +145,79 @@ public class TapPaymentsAdapter implements PaymentGatewayPort {
         return extractCheckoutUrl(response.body());
     }
 
+    @Override
+    public String createRefund(PaymentIntentEntity intent, BigDecimal amount, String reason) {
+        if (intent == null) {
+            throw new IllegalArgumentException("Payment intent must not be null");
+        }
+        if (intent.getGatewayTransactionId() == null || intent.getGatewayTransactionId().isBlank()) {
+            throw new IllegalStateException("Cannot refund Tap payment without a gateway charge ID");
+        }
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Refund amount must be strictly positive");
+        }
+        if (secretKey.isBlank()) {
+            throw new IllegalStateException(
+                    "payments.tap.secret-key (TAP_SECRET_KEY) must be configured to issue Tap refunds");
+        }
+
+        ObjectNode payload = OBJECT_MAPPER.createObjectNode();
+        payload.put("charge_id", intent.getGatewayTransactionId());
+        payload.put("amount", amount);
+        payload.put("currency", intent.getCurrency().trim().toUpperCase(Locale.ROOT));
+        payload.put("reason", (reason == null || reason.isBlank()) ? "requested_by_customer" : reason.trim());
+
+        ObjectNode reference = payload.putObject("reference");
+        if (intent.getOrderId() != null && !intent.getOrderId().isBlank()) {
+            reference.put("merchant", intent.getOrderId());
+        }
+
+        String requestBody;
+        try {
+            requestBody = OBJECT_MAPPER.writeValueAsString(payload);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize Tap refund request", e);
+        }
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(apiBaseUrl + "/refunds"))
+                .timeout(REQUEST_TIMEOUT)
+                .header("Authorization", "Bearer " + secretKey)
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
+                .build();
+
+        HttpResponse<String> response;
+        try {
+            response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Tap Refunds API request was interrupted", e);
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to reach Tap Refunds API", e);
+        }
+
+        int statusCode = response.statusCode();
+        if (statusCode < 200 || statusCode >= 300) {
+            throw new IllegalStateException("Tap Refunds API returned HTTP " + statusCode);
+        }
+
+        if (response.body() == null || response.body().isBlank()) {
+            throw new IllegalStateException("Tap Refunds API returned an empty response body");
+        }
+        try {
+            JsonNode root = OBJECT_MAPPER.readTree(response.body());
+            String refundId = textOrNull(root, "id");
+            if (refundId == null) {
+                throw new IllegalStateException("Tap Refunds API response is missing refund id");
+            }
+            return refundId;
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Tap Refunds API returned invalid JSON", e);
+        }
+    }
+
     private ObjectNode buildChargePayload(PaymentIntentEntity intent) {
         ObjectNode payload = OBJECT_MAPPER.createObjectNode();
         payload.put("amount", intent.getAmount());

@@ -21,7 +21,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @jakarta.persistence.Entity
 @Table(name = "orders")
@@ -29,6 +33,60 @@ public class OrderEntity implements Entity<OrderId> {
 
     public static final Duration RESERVATION_TTL = Duration.ofMinutes(30);
     public static final String DEFAULT_CURRENCY = "JOD";
+
+    private static final Map<OrderStatus, Set<OrderStatus>> ALLOWED_TRANSITIONS;
+
+    static {
+        Map<OrderStatus, Set<OrderStatus>> table = new EnumMap<>(OrderStatus.class);
+        table.put(OrderStatus.PENDING, EnumSet.of(
+                OrderStatus.PENDING_PAYMENT,
+                OrderStatus.AWAITING_CLIQ_VERIFICATION,
+                OrderStatus.PAYMENT_AUTHORIZED,
+                OrderStatus.PAID,
+                OrderStatus.PAYMENT_FAILED,
+                OrderStatus.CANCELLED));
+        table.put(OrderStatus.PENDING_PAYMENT, EnumSet.of(
+                OrderStatus.AWAITING_CLIQ_VERIFICATION,
+                OrderStatus.PAYMENT_AUTHORIZED,
+                OrderStatus.PAID,
+                OrderStatus.PAYMENT_FAILED,
+                OrderStatus.CANCELLED));
+        table.put(OrderStatus.AWAITING_CLIQ_VERIFICATION, EnumSet.of(
+                OrderStatus.PAID,
+                OrderStatus.CANCELLED));
+        table.put(OrderStatus.PAYMENT_AUTHORIZED, EnumSet.of(
+                OrderStatus.PAID,
+                OrderStatus.CONFIRMED,
+                OrderStatus.PAYMENT_FAILED,
+                OrderStatus.CANCELLED));
+        table.put(OrderStatus.PAID, EnumSet.of(
+                OrderStatus.CONFIRMED,
+                OrderStatus.PROCESSING,
+                OrderStatus.REFUNDED,
+                OrderStatus.PARTIALLY_REFUNDED));
+        table.put(OrderStatus.CONFIRMED, EnumSet.of(
+                OrderStatus.PROCESSING,
+                OrderStatus.SHIPPED,
+                OrderStatus.REFUNDED,
+                OrderStatus.PARTIALLY_REFUNDED));
+        table.put(OrderStatus.PROCESSING, EnumSet.of(
+                OrderStatus.SHIPPED,
+                OrderStatus.REFUNDED,
+                OrderStatus.PARTIALLY_REFUNDED));
+        table.put(OrderStatus.SHIPPED, EnumSet.of(
+                OrderStatus.DELIVERED));
+        table.put(OrderStatus.DELIVERED, EnumSet.of(
+                OrderStatus.REFUNDED,
+                OrderStatus.PARTIALLY_REFUNDED));
+        table.put(OrderStatus.PARTIALLY_REFUNDED, EnumSet.of(
+                OrderStatus.REFUNDED));
+        table.put(OrderStatus.PAYMENT_FAILED, EnumSet.of(
+                OrderStatus.PENDING_PAYMENT,
+                OrderStatus.CANCELLED));
+        table.put(OrderStatus.CANCELLED, EnumSet.noneOf(OrderStatus.class));
+        table.put(OrderStatus.REFUNDED, EnumSet.noneOf(OrderStatus.class));
+        ALLOWED_TRANSITIONS = Collections.unmodifiableMap(table);
+    }
     
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
@@ -89,6 +147,21 @@ public class OrderEntity implements Entity<OrderId> {
 
     @Column(name = "tracking_number", length = 128)
     private String trackingNumber;
+
+    @Column(name = "payment_method", length = 32)
+    private String paymentMethod;
+
+    @Column(name = "cliq_sender_ref", length = 255)
+    private String cliqSenderRef;
+
+    @Column(name = "refunded_amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal refundedAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+    @Column(name = "refund_reason", length = 500)
+    private String refundReason;
+
+    @Column(name = "refund_reference", length = 255)
+    private String refundReference;
 
     @Column(name = "reserved_until")
     private Instant reservedUntil;
@@ -278,6 +351,32 @@ public class OrderEntity implements Entity<OrderId> {
         this.trackingNumber = normalize(trackingNumber);
     }
 
+    public String getPaymentMethod() {
+        return paymentMethod;
+    }
+
+    public void setPaymentMethod(String paymentMethod) {
+        this.paymentMethod = paymentMethod == null || paymentMethod.isBlank()
+                ? null
+                : paymentMethod.trim().toUpperCase();
+    }
+
+    public String getCliqSenderRef() {
+        return cliqSenderRef;
+    }
+
+    public BigDecimal getRefundedAmount() {
+        return refundedAmount != null ? refundedAmount : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    public String getRefundReason() {
+        return refundReason;
+    }
+
+    public String getRefundReference() {
+        return refundReference;
+    }
+
     @PrePersist
     protected void onCreate() {
         Instant now = Instant.now();
@@ -316,18 +415,119 @@ public class OrderEntity implements Entity<OrderId> {
         return version;
     }
 
-    public void authorizePayment() {
-        if (this.status != OrderStatus.PENDING && this.status != OrderStatus.PENDING_PAYMENT) {
-            throw new IllegalStateException("Order must be PENDING or PENDING_PAYMENT to authorize payment");
+    public boolean canTransitionTo(OrderStatus target) {
+        if (target == null || this.status == null) {
+            return false;
         }
+        return ALLOWED_TRANSITIONS.getOrDefault(this.status, Set.of()).contains(target);
+    }
+
+    private void assertValidTransition(OrderStatus target) {
+        if (target == null) {
+            throw new IllegalArgumentException("Order status must not be null");
+        }
+        if (!canTransitionTo(target)) {
+            throw new IllegalStateException(
+                    "Illegal order status transition: " + this.status + " -> " + target);
+        }
+    }
+
+    public void authorizePayment() {
+        assertValidTransition(OrderStatus.PAYMENT_AUTHORIZED);
         this.status = OrderStatus.PAYMENT_AUTHORIZED;
     }
 
-    public void confirm() {
-        if (this.status != OrderStatus.PAYMENT_AUTHORIZED) {
-            throw new IllegalStateException("Order must be PAYMENT_AUTHORIZED to confirm");
+    public void awaitCliqVerification(String cliqSenderRef) {
+        if (cliqSenderRef == null || cliqSenderRef.isBlank()) {
+            throw new IllegalArgumentException("CliQ sender reference must not be blank");
         }
+        assertValidTransition(OrderStatus.AWAITING_CLIQ_VERIFICATION);
+        this.paymentMethod = "CLIQ";
+        this.cliqSenderRef = cliqSenderRef.trim();
+        this.status = OrderStatus.AWAITING_CLIQ_VERIFICATION;
+    }
+
+    public void markPaid() {
+        if (this.status == OrderStatus.PAID) {
+            return;
+        }
+        assertValidTransition(OrderStatus.PAID);
+        this.status = OrderStatus.PAID;
+        this.reservedUntil = null;
+    }
+
+    public void markPaymentFailed() {
+        if (this.status == OrderStatus.PAYMENT_FAILED) {
+            return;
+        }
+        assertValidTransition(OrderStatus.PAYMENT_FAILED);
+        this.status = OrderStatus.PAYMENT_FAILED;
+        this.reservedUntil = null;
+    }
+
+    public void confirm() {
+        assertValidTransition(OrderStatus.CONFIRMED);
         this.status = OrderStatus.CONFIRMED;
+        this.reservedUntil = null;
+    }
+
+    public void startProcessing() {
+        if (this.status == OrderStatus.PROCESSING) {
+            return;
+        }
+        assertValidTransition(OrderStatus.PROCESSING);
+        this.status = OrderStatus.PROCESSING;
+        this.reservedUntil = null;
+    }
+
+    public void ship(String carrier, String trackingNumber) {
+        if (carrier == null || carrier.isBlank()) {
+            throw new IllegalArgumentException("Carrier is required to ship an order");
+        }
+        if (trackingNumber == null || trackingNumber.isBlank()) {
+            throw new IllegalArgumentException("Tracking number is required to ship an order");
+        }
+        assertValidTransition(OrderStatus.SHIPPED);
+        this.carrier = carrier.trim();
+        this.trackingNumber = trackingNumber.trim();
+        this.status = OrderStatus.SHIPPED;
+        this.reservedUntil = null;
+    }
+
+    public void deliver() {
+        if (this.status == OrderStatus.DELIVERED) {
+            return;
+        }
+        assertValidTransition(OrderStatus.DELIVERED);
+        this.status = OrderStatus.DELIVERED;
+        this.reservedUntil = null;
+    }
+
+    public void cancel() {
+        assertValidTransition(OrderStatus.CANCELLED);
+        this.status = OrderStatus.CANCELLED;
+        this.reservedUntil = null;
+    }
+
+    public void refund(BigDecimal amount, String reason, String refundReference) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Refund amount must be strictly positive");
+        }
+        BigDecimal currentRefunded = getRefundedAmount();
+        BigDecimal remaining = this.total.subtract(currentRefunded);
+        if (amount.compareTo(remaining) > 0) {
+            throw new IllegalArgumentException(
+                    "Refund amount " + amount + " exceeds remaining refundable balance " + remaining);
+        }
+        BigDecimal newRefunded = roundMoney(currentRefunded.add(amount));
+        OrderStatus targetStatus = newRefunded.compareTo(this.total) >= 0
+                ? OrderStatus.REFUNDED
+                : OrderStatus.PARTIALLY_REFUNDED;
+        assertValidTransition(targetStatus);
+        this.refundedAmount = newRefunded;
+        this.refundReason = normalize(reason);
+        this.refundReference = normalize(refundReference);
+        this.status = targetStatus;
         this.reservedUntil = null;
     }
 
@@ -335,9 +535,25 @@ public class OrderEntity implements Entity<OrderId> {
         if (newStatus == null) {
             throw new IllegalArgumentException("Order status must not be null");
         }
+        if (newStatus == this.status) {
+            return;
+        }
+        assertValidTransition(newStatus);
+        if (newStatus == OrderStatus.SHIPPED
+                && ((this.carrier == null || this.carrier.isBlank())
+                || (this.trackingNumber == null || this.trackingNumber.isBlank()))) {
+            throw new IllegalArgumentException("Carrier and tracking number are required to ship an order");
+        }
         this.status = newStatus;
-        if (newStatus == OrderStatus.CANCELLED || newStatus == OrderStatus.CONFIRMED
-                || newStatus == OrderStatus.SHIPPED || newStatus == OrderStatus.DELIVERED) {
+        if (newStatus == OrderStatus.CANCELLED
+                || newStatus == OrderStatus.PAYMENT_FAILED
+                || newStatus == OrderStatus.PAID
+                || newStatus == OrderStatus.CONFIRMED
+                || newStatus == OrderStatus.PROCESSING
+                || newStatus == OrderStatus.SHIPPED
+                || newStatus == OrderStatus.DELIVERED
+                || newStatus == OrderStatus.REFUNDED
+                || newStatus == OrderStatus.PARTIALLY_REFUNDED) {
             this.reservedUntil = null;
         }
     }

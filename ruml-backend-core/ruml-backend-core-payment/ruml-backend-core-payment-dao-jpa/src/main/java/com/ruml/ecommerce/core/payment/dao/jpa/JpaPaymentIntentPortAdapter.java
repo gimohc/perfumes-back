@@ -29,4 +29,9 @@ public class JpaPaymentIntentPortAdapter implements PaymentIntentPort {
     public Optional<PaymentIntentEntity> findByIdempotencyKey(String idempotencyKey) {
         return repository.findByIdempotencyKey(idempotencyKey);
     }
+
+    @Override
+    public Optional<PaymentIntentEntity> findFirstByOrderIdOrderByCreatedAtDesc(String orderId) {
+        return repository.findFirstByOrderIdOrderByCreatedAtDesc(orderId);
+    }
 }
