@@ -3,5 +3,8 @@ package com.ruml.ecommerce.core.payment.entity;
 public enum PaymentStatus {
     PENDING,
     SUCCESS,
-    FAILED
+    FAILED,
+    EXPIRED,
+    REFUNDED,
+    PARTIALLY_REFUNDED
 }

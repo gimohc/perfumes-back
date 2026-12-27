@@ -9,4 +9,5 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface PaymentIntentRepository extends JpaRepository<PaymentIntentEntity, PaymentIntentId> {
     Optional<PaymentIntentEntity> findByIdempotencyKey(String idempotencyKey);
+    Optional<PaymentIntentEntity> findFirstByOrderIdOrderByCreatedAtDesc(String orderId);
 }

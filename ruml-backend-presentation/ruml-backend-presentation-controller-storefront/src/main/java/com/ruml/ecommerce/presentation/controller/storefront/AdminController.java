@@ -10,13 +10,16 @@ import com.ruml.ecommerce.core.order.dao.jpa.OrderRepository;
 import com.ruml.ecommerce.core.order.entity.OrderEntity;
 import com.ruml.ecommerce.core.order.entity.OrderItem;
 import com.ruml.ecommerce.core.order.entity.OrderStatus;
-import com.ruml.ecommerce.core.order.identity.OrderId;
+import com.ruml.ecommerce.core.order.usecase.RefundOrderUseCase;
+import com.ruml.ecommerce.core.order.usecase.UpdateOrderStatusUseCase;
 import com.ruml.ecommerce.core.perfume.dao.jpa.PerfumeRepository;
 import com.ruml.ecommerce.core.perfume.entity.PerfumeEntity;
 import com.ruml.ecommerce.core.shared.dao.pagination.PaginationMapper;
 import com.ruml.ecommerce.core.shared.entity.pagination.PageQuery;
 import com.ruml.ecommerce.core.shared.entity.pagination.PageResult;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
+import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 import com.ruml.ecommerce.core.support.dao.jpa.SupportRepository;
 import com.ruml.ecommerce.core.support.entity.ContactMessageEntity;
 import com.ruml.ecommerce.core.support.function.EmailSender;
@@ -24,9 +27,11 @@ import com.ruml.ecommerce.core.support.identity.SupportId;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import org.springframework.beans.factory.annotation.Autowired;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -72,6 +77,8 @@ public class AdminController {
     private final SupportRepository supportRepository;
     private final InventoryService inventoryService;
     private final EmailSender emailSender;
+    private final UpdateOrderStatusUseCase updateOrderStatusUseCase;
+    private final RefundOrderUseCase refundOrderUseCase;
 
     public AdminController(
             OrderRepository orderRepository,
@@ -81,6 +88,21 @@ public class AdminController {
             SupportRepository supportRepository,
             InventoryService inventoryService,
             EmailSender emailSender) {
+        this(orderRepository, perfumeRepository, inventoryRepository, authRepository,
+                supportRepository, inventoryService, emailSender, null, null);
+    }
+
+    @Autowired
+    public AdminController(
+            OrderRepository orderRepository,
+            PerfumeRepository perfumeRepository,
+            InventoryRepository inventoryRepository,
+            AuthRepository authRepository,
+            SupportRepository supportRepository,
+            InventoryService inventoryService,
+            EmailSender emailSender,
+            UpdateOrderStatusUseCase updateOrderStatusUseCase,
+            RefundOrderUseCase refundOrderUseCase) {
         this.orderRepository = orderRepository;
         this.perfumeRepository = perfumeRepository;
         this.inventoryRepository = inventoryRepository;
@@ -88,6 +110,8 @@ public class AdminController {
         this.supportRepository = supportRepository;
         this.inventoryService = inventoryService;
         this.emailSender = emailSender;
+        this.updateOrderStatusUseCase = updateOrderStatusUseCase;
+        this.refundOrderUseCase = refundOrderUseCase;
     }
 
     @GetMapping("/orders")
@@ -123,17 +147,62 @@ public class AdminController {
     public ResponseEntity<AdminOrderDto> updateOrderStatus(
             @PathVariable String id,
             @Valid @RequestBody UpdateOrderStatusRequest request) {
-        OrderEntity order = orderRepository.findById(new OrderId(id))
-                .orElseThrow(() -> new DomainException("ORDER_NOT_FOUND", "Order not found"));
-        OrderStatus previousStatus = order.getStatus();
-        order.updateStatus(request.status());
-        OrderEntity saved = orderRepository.save(order);
-        if (request.status() == OrderStatus.CANCELLED && previousStatus != OrderStatus.CANCELLED) {
-            inventoryService.releaseForOrder(saved.getId().value(), "Order cancelled by admin");
-        } else if (request.status() == OrderStatus.CONFIRMED && previousStatus != OrderStatus.CONFIRMED) {
-            inventoryService.deductReserved(saved.getId().value());
-        }
+        OrderEntity saved = updateOrderStatusUseCase.updateStatus(id, request.status());
         return ResponseEntity.ok(AdminOrderDto.from(saved));
+    }
+
+    @PostMapping("/orders/{id}/verify-cliq")
+    @Transactional
+    @Operation(summary = "Verify CliQ bank transfer and transition order to PAID (Admin only)")
+    public ResponseEntity<AdminOrderDto> verifyCliq(@PathVariable String id) {
+        RequesterContext ctx = RequesterContextHolder.getContext();
+        String actorId = (ctx != null && ctx.userId() != null) ? ctx.userId() : "admin";
+        OrderEntity saved = updateOrderStatusUseCase.verifyCliq(id, actorId);
+        return ResponseEntity.ok(AdminOrderDto.from(saved));
+    }
+
+    @PostMapping("/orders/{id}/process")
+    @Transactional
+    @Operation(summary = "Mark a paid order as PROCESSING (Admin only)")
+    public ResponseEntity<AdminOrderDto> startProcessing(@PathVariable String id) {
+        OrderEntity saved = updateOrderStatusUseCase.updateStatus(id, OrderStatus.PROCESSING);
+        return ResponseEntity.ok(AdminOrderDto.from(saved));
+    }
+
+    @PostMapping("/orders/{id}/ship")
+    @Transactional
+    @Operation(summary = "Ship an order with required carrier and tracking number (Admin only)")
+    public ResponseEntity<AdminOrderDto> shipOrder(
+            @PathVariable String id,
+            @Valid @RequestBody ShipOrderRequest request) {
+        OrderEntity saved = updateOrderStatusUseCase.ship(id, request.carrier(), request.trackingNumber());
+        return ResponseEntity.ok(AdminOrderDto.from(saved));
+    }
+
+    @PostMapping("/orders/{id}/deliver")
+    @Transactional
+    @Operation(summary = "Mark a shipped order as DELIVERED (Admin only)")
+    public ResponseEntity<AdminOrderDto> deliverOrder(@PathVariable String id) {
+        OrderEntity saved = updateOrderStatusUseCase.deliver(id);
+        return ResponseEntity.ok(AdminOrderDto.from(saved));
+    }
+
+    @PostMapping("/orders/{id}/refund")
+    @Transactional
+    @Operation(summary = "Refund an order via Tap Refunds API or manual CliQ refund (Admin only)")
+    public ResponseEntity<AdminOrderDto> refundOrder(
+            @PathVariable String id,
+            @Valid @RequestBody(required = false) RefundOrderRequest request) {
+        BigDecimal amount = request != null ? request.amount() : null;
+        String reason = request != null ? request.reason() : null;
+        OrderEntity saved = refundOrderUseCase.refund(id, amount, reason);
+        return ResponseEntity.ok(AdminOrderDto.from(saved));
+    }
+
+    private static boolean isExcludedFromRevenue(OrderStatus status) {
+        return status == OrderStatus.CANCELLED
+                || status == OrderStatus.PAYMENT_FAILED
+                || status == OrderStatus.REFUNDED;
     }
 
     @GetMapping("/metrics")
@@ -142,11 +211,11 @@ public class AdminController {
     public ResponseEntity<List<MetricDto>> getMetrics() {
         List<OrderEntity> orders = orderRepository.findAll();
         BigDecimal totalRevenue = orders.stream()
-                .filter(o -> o.getStatus() != OrderStatus.CANCELLED)
-                .map(OrderEntity::getTotal)
+                .filter(o -> !isExcludedFromRevenue(o.getStatus()))
+                .map(o -> o.getTotal().subtract(o.getRefundedAmount()).max(BigDecimal.ZERO))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         long activeOrders = orders.stream()
-                .filter(o -> o.getStatus() != OrderStatus.DELIVERED && o.getStatus() != OrderStatus.CANCELLED)
+                .filter(o -> o.getStatus() != OrderStatus.DELIVERED && !isExcludedFromRevenue(o.getStatus()))
                 .count();
         long customerCount = authRepository.count();
         BigDecimal avgOrderValue = orders.isEmpty()
@@ -166,7 +235,7 @@ public class AdminController {
     @Operation(summary = "Get revenue time-series grouped by 7days, 30days, and 1year")
     public ResponseEntity<Map<String, List<RevenuePointDto>>> getRevenue() {
         List<OrderEntity> validOrders = orderRepository.findAll().stream()
-                .filter(o -> o.getStatus() != OrderStatus.CANCELLED)
+                .filter(o -> !isExcludedFromRevenue(o.getStatus()))
                 .toList();
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
 
@@ -188,7 +257,7 @@ public class AdminController {
         Map<String, Long> salesByPerfume = new HashMap<>();
         Map<String, BigDecimal> revenueByPerfume = new HashMap<>();
         for (OrderEntity order : orderRepository.findAll()) {
-            if (order.getStatus() == OrderStatus.CANCELLED || order.getItems() == null) {
+            if (isExcludedFromRevenue(order.getStatus()) || order.getItems() == null) {
                 continue;
             }
             for (OrderItem item : order.getItems()) {
@@ -356,16 +425,30 @@ public class AdminController {
 
     public record AdminOrderDto(
             String orderId, String customerId, OrderStatus status, List<OrderItem> items,
-            BigDecimal subtotal, BigDecimal tax, BigDecimal total, Instant createdAt, Instant updatedAt
+            BigDecimal subtotal, BigDecimal tax, BigDecimal total, Instant createdAt, Instant updatedAt,
+            String carrier, String trackingNumber, String paymentMethod, String cliqSenderRef,
+            BigDecimal refundedAmount, String refundReason, String refundReference
     ) {
         static AdminOrderDto from(OrderEntity o) {
             return new AdminOrderDto(o.getId().value(), o.getCustomerId(), o.getStatus(),
                     o.getItems(), o.getSubtotal(), o.getTax(), o.getTotal(),
-                    o.getCreatedAt(), o.getUpdatedAt());
+                    o.getCreatedAt(), o.getUpdatedAt(),
+                    o.getCarrier(), o.getTrackingNumber(), o.getPaymentMethod(), o.getCliqSenderRef(),
+                    o.getRefundedAmount(), o.getRefundReason(), o.getRefundReference());
         }
     }
 
     public record UpdateOrderStatusRequest(@NotNull OrderStatus status) {}
+
+    public record ShipOrderRequest(
+            @NotBlank(message = "Carrier is required") @Size(max = 100) String carrier,
+            @NotBlank(message = "Tracking number is required") @Size(max = 128) String trackingNumber
+    ) {}
+
+    public record RefundOrderRequest(
+            @DecimalMin(value = "0.01", message = "Refund amount must be greater than zero") BigDecimal amount,
+            @Size(max = 500) String reason
+    ) {}
 
     public record MetricDto(String title, String value, String trend, boolean isPositive) {}
 

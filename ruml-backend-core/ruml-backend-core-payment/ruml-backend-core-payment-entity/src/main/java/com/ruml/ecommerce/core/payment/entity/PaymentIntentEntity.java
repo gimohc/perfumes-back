@@ -74,8 +74,9 @@ public class PaymentIntentEntity implements Entity<PaymentIntentId> {
             // Idempotent success
             return;
         }
-        if (this.status == PaymentStatus.FAILED) {
-            throw new DomainException("INVALID_TRANSITION", "Cannot transition a failed payment to success");
+        if (this.status == PaymentStatus.FAILED || this.status == PaymentStatus.EXPIRED
+                || this.status == PaymentStatus.REFUNDED || this.status == PaymentStatus.PARTIALLY_REFUNDED) {
+            throw new DomainException("INVALID_TRANSITION", "Cannot transition " + this.status + " payment to success");
         }
         this.status = PaymentStatus.SUCCESS;
         this.gatewayTransactionId = transactionId;
@@ -86,11 +87,35 @@ public class PaymentIntentEntity implements Entity<PaymentIntentId> {
             // Idempotent failure
             return;
         }
-        if (this.status == PaymentStatus.SUCCESS) {
-            throw new DomainException("INVALID_TRANSITION", "Cannot transition a successful payment to failed");
+        if (this.status == PaymentStatus.SUCCESS || this.status == PaymentStatus.REFUNDED
+                || this.status == PaymentStatus.PARTIALLY_REFUNDED) {
+            throw new DomainException("INVALID_TRANSITION", "Cannot transition " + this.status + " payment to failed");
         }
         this.status = PaymentStatus.FAILED;
         this.gatewayTransactionId = transactionId;
+    }
+
+    public void markAsExpired() {
+        if (this.status == PaymentStatus.EXPIRED) {
+            return;
+        }
+        if (this.status != PaymentStatus.PENDING) {
+            throw new DomainException("INVALID_TRANSITION", "Only PENDING payments can be marked expired");
+        }
+        this.status = PaymentStatus.EXPIRED;
+    }
+
+    public void markAsRefunded(String refundId, boolean partial) {
+        if (this.status == PaymentStatus.REFUNDED && !partial) {
+            return;
+        }
+        if (this.status != PaymentStatus.SUCCESS && this.status != PaymentStatus.PARTIALLY_REFUNDED) {
+            throw new DomainException("INVALID_TRANSITION", "Only succeeded payments can be refunded");
+        }
+        this.status = partial ? PaymentStatus.PARTIALLY_REFUNDED : PaymentStatus.REFUNDED;
+        if (refundId != null && !refundId.isBlank() && (this.gatewayTransactionId == null || this.gatewayTransactionId.isBlank())) {
+            this.gatewayTransactionId = refundId;
+        }
     }
 
     public void setRedirectUrl(String redirectUrl) {

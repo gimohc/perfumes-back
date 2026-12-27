@@ -185,7 +185,7 @@ class PaymentWebhookControllerTest {
         assertEquals(false, first.getBody().get("duplicate"));
         assertEquals(PaymentStatus.FAILED, intent.getStatus());
         assertEquals("chg_FAIL123", intent.getGatewayTransactionId());
-        assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        assertEquals(OrderStatus.PAYMENT_FAILED, order.getStatus());
         assertNull(order.getReservedUntil());
         verify(intentPort, times(1)).save(intent);
         verify(orderPort, times(1)).save(order);
@@ -223,8 +223,41 @@ class PaymentWebhookControllerTest {
         ResponseEntity<Map<String, Object>> response = controller.handleTapWebhook(payload, "sig");
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        assertEquals(OrderStatus.PAYMENT_FAILED, order.getStatus());
         verify(inventoryService).releaseForOrder("ord_dec_1", "PAYMENT_DECLINED", "payment-webhook:tap");
+    }
+
+    @Test
+    void capturedWebhookMarksIntentSuccessTransitionsOrderPaidAndDeductsStockOnce() {
+        TapPaymentsAdapter adapter = new TapPaymentsAdapter(TEST_SECRET);
+        PaymentIntentPort intentPort = mock(PaymentIntentPort.class);
+        OrderPort orderPort = mock(OrderPort.class);
+        InventoryService inventoryService = mock(InventoryService.class);
+
+        PaymentIntentEntity intent = new PaymentIntentEntity(
+                new PaymentIntentId("pi_ctrl_1"), "ord_paid_1", new BigDecimal("45.50"), "JOD", "idem-paid");
+        OrderEntity order = pendingOrder("ord_paid_1");
+        when(intentPort.findById(new PaymentIntentId("pi_ctrl_1"))).thenReturn(Optional.of(intent));
+        when(orderPort.findById(new OrderId("ord_paid_1"))).thenReturn(Optional.of(order));
+
+        String validSig = hmacSha256Hex(CANONICAL_STRING, TEST_SECRET);
+        PaymentWebhookController controller = createController(adapter, intentPort, orderPort, inventoryService);
+
+        ResponseEntity<Map<String, Object>> first = controller.handleTapWebhook(VALID_PAYLOAD, validSig);
+        assertEquals(HttpStatus.OK, first.getStatusCode());
+        assertEquals(false, first.getBody().get("duplicate"));
+        assertEquals(PaymentStatus.SUCCESS, intent.getStatus());
+        assertEquals("chg_CTRL123", intent.getGatewayTransactionId());
+        assertEquals(OrderStatus.PAID, order.getStatus());
+        assertNull(order.getReservedUntil());
+        verify(intentPort, times(1)).save(intent);
+        verify(orderPort, times(1)).save(order);
+        verify(inventoryService, times(1)).deductReserved("ord_paid_1", "payment-webhook:tap");
+
+        ResponseEntity<Map<String, Object>> replay = controller.handleTapWebhook(VALID_PAYLOAD, validSig);
+        assertEquals(HttpStatus.OK, replay.getStatusCode());
+        assertEquals(true, replay.getBody().get("duplicate"));
+        verify(inventoryService, times(1)).deductReserved(anyString(), anyString());
     }
 
     @Test

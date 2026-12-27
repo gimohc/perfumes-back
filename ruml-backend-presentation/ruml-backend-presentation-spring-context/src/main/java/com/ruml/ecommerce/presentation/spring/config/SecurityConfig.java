@@ -79,6 +79,7 @@ public class SecurityConfig {
         "/api/contact",
         "/api/orders",
         "/api/checkout/quote",
+        "/api/payments/intents",
         "/api/payments/webhook/tap"
     };
 
@@ -149,6 +150,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/orders/admin").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/b2b/invoices").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/b2b/quotes/*/negotiate").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/b2b/quotes/*/approve", "/api/b2b/quotes/*/reject", "/api/b2b/quotes/*/convert-to-order").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.POST, CATALOG_AND_STORE_PATHS).hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.PUT, CATALOG_AND_STORE_PATHS).hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.PATCH, CATALOG_AND_STORE_PATHS).hasAnyRole("ADMIN", "SUPER_ADMIN")

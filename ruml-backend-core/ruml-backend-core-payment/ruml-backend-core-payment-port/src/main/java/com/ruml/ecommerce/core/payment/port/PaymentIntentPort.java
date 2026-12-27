@@ -8,4 +8,7 @@ public interface PaymentIntentPort {
     PaymentIntentEntity save(PaymentIntentEntity entity);
     Optional<PaymentIntentEntity> findById(PaymentIntentId id);
     Optional<PaymentIntentEntity> findByIdempotencyKey(String idempotencyKey);
+    default Optional<PaymentIntentEntity> findFirstByOrderIdOrderByCreatedAtDesc(String orderId) {
+        return Optional.empty();
+    }
 }

@@ -17,11 +17,17 @@ import com.ruml.ecommerce.core.auth.usecase.LogoutUseCase;
 import com.ruml.ecommerce.core.auth.usecase.RefreshTokenService;
 import com.ruml.ecommerce.core.b2b.port.B2BQuotePort;
 import com.ruml.ecommerce.core.b2b.port.QuoteReadPort;
+import com.ruml.ecommerce.core.b2b.usecase.ApproveQuoteUseCase;
+import com.ruml.ecommerce.core.b2b.usecase.ConvertQuoteToOrderUseCase;
 import com.ruml.ecommerce.core.b2b.usecase.ListInvoicesQuery;
 import com.ruml.ecommerce.core.b2b.usecase.NegotiateQuoteUseCase;
+import com.ruml.ecommerce.core.b2b.usecase.RejectQuoteUseCase;
 import com.ruml.ecommerce.core.b2b.usecase.SubmitQuoteUseCase;
+import com.ruml.ecommerce.core.b2b.usecase.impl.DefaultApproveQuoteUseCase;
+import com.ruml.ecommerce.core.b2b.usecase.impl.DefaultConvertQuoteToOrderUseCase;
 import com.ruml.ecommerce.core.b2b.usecase.impl.DefaultListInvoicesQuery;
 import com.ruml.ecommerce.core.b2b.usecase.impl.DefaultNegotiateQuoteUseCase;
+import com.ruml.ecommerce.core.b2b.usecase.impl.DefaultRejectQuoteUseCase;
 import com.ruml.ecommerce.core.b2b.usecase.impl.DefaultSubmitQuoteUseCase;
 import com.ruml.ecommerce.core.inventory.port.InventoryMovementPort;
 import com.ruml.ecommerce.core.inventory.port.InventoryPort;
@@ -35,13 +41,21 @@ import com.ruml.ecommerce.core.inventory.usecase.impl.DefaultReserveStockUseCase
 import com.ruml.ecommerce.core.order.port.OrderCatalogPort;
 import com.ruml.ecommerce.core.order.port.OrderPort;
 import com.ruml.ecommerce.core.order.port.OrderReadPort;
+import com.ruml.ecommerce.core.order.usecase.CancelOrderUseCase;
+import com.ruml.ecommerce.core.order.usecase.DefaultCancelOrderUseCase;
 import com.ruml.ecommerce.core.order.usecase.DefaultGetOrderByIdQuery;
 import com.ruml.ecommerce.core.order.usecase.DefaultListOrdersQuery;
+import com.ruml.ecommerce.core.order.usecase.DefaultRefundOrderUseCase;
 import com.ruml.ecommerce.core.order.usecase.DefaultSubmitOrderCommand;
+import com.ruml.ecommerce.core.order.usecase.DefaultUpdateOrderStatusUseCase;
 import com.ruml.ecommerce.core.order.usecase.GetOrderByIdQuery;
 import com.ruml.ecommerce.core.order.usecase.ListOrdersQuery;
 import com.ruml.ecommerce.core.order.usecase.PricingCalculationService;
+import com.ruml.ecommerce.core.order.usecase.RefundOrderUseCase;
 import com.ruml.ecommerce.core.order.usecase.SubmitOrderCommand;
+import com.ruml.ecommerce.core.order.usecase.UpdateOrderStatusUseCase;
+import com.ruml.ecommerce.core.payment.port.PaymentGatewayPort;
+import com.ruml.ecommerce.core.payment.port.PaymentIntentPort;
 import com.ruml.ecommerce.core.perfume.port.PerfumePort;
 import com.ruml.ecommerce.core.perfume.port.PerfumeReadPort;
 import com.ruml.ecommerce.core.perfume.port.ProductVariantPort;
@@ -286,6 +300,43 @@ public class UseCaseConfiguration {
         return txProxy(GetOrderByIdQuery.class, new DefaultGetOrderByIdQuery(orderReadPort), txManager, true);
     }
 
+    @Bean
+    public UpdateOrderStatusUseCase updateOrderStatusUseCase(
+            OrderPort orderPort,
+            InventoryService inventoryService,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                UpdateOrderStatusUseCase.class,
+                new DefaultUpdateOrderStatusUseCase(orderPort, inventoryService),
+                txManager,
+                false);
+    }
+
+    @Bean
+    public CancelOrderUseCase cancelOrderUseCase(
+            OrderPort orderPort,
+            InventoryService inventoryService,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                CancelOrderUseCase.class,
+                new DefaultCancelOrderUseCase(orderPort, inventoryService),
+                txManager,
+                false);
+    }
+
+    @Bean
+    public RefundOrderUseCase refundOrderUseCase(
+            OrderPort orderPort,
+            PaymentIntentPort paymentIntentPort,
+            PaymentGatewayPort paymentGatewayPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                RefundOrderUseCase.class,
+                new DefaultRefundOrderUseCase(orderPort, paymentIntentPort, paymentGatewayPort),
+                txManager,
+                false);
+    }
+
     // Support
     @Bean
     public SubmitContactFormUseCase submitContactFormUseCase(
@@ -340,6 +391,40 @@ public class UseCaseConfiguration {
         return txProxy(
                 NegotiateQuoteUseCase.class,
                 new DefaultNegotiateQuoteUseCase(quotePort),
+                txManager,
+                false);
+    }
+
+    @Bean
+    public ApproveQuoteUseCase approveQuoteUseCase(
+            B2BQuotePort quotePort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                ApproveQuoteUseCase.class,
+                new DefaultApproveQuoteUseCase(quotePort),
+                txManager,
+                false);
+    }
+
+    @Bean
+    public RejectQuoteUseCase rejectQuoteUseCase(
+            B2BQuotePort quotePort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                RejectQuoteUseCase.class,
+                new DefaultRejectQuoteUseCase(quotePort),
+                txManager,
+                false);
+    }
+
+    @Bean
+    public ConvertQuoteToOrderUseCase convertQuoteToOrderUseCase(
+            B2BQuotePort quotePort,
+            OrderPort orderPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                ConvertQuoteToOrderUseCase.class,
+                new DefaultConvertQuoteToOrderUseCase(quotePort, orderPort),
                 txManager,
                 false);
     }
