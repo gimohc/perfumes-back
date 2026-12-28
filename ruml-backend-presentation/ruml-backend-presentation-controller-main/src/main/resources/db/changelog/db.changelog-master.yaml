@@ -18,6 +18,8 @@ databaseChangeLog:
   - include:
       file: db/changelog/changesets/09-promos-and-newsletter.yaml
   - include:
-      file: db/changelog/changesets/10-audit-logs-and-reviews.yaml
+      file: db/changelog/changesets/09-audit-logs-and-reviews.yaml
+  - include:
+      file: db/changelog/changesets/10-reviews-user-fk.yaml
   - include:
       file: db/changelog/changesets/11-guest-orders-and-verification-expiry.yaml
