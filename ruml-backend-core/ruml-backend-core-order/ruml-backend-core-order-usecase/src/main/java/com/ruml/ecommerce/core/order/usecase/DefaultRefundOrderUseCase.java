@@ -7,7 +7,9 @@ import com.ruml.ecommerce.core.order.port.OrderPort;
 import com.ruml.ecommerce.core.payment.entity.PaymentIntentEntity;
 import com.ruml.ecommerce.core.payment.port.PaymentGatewayPort;
 import com.ruml.ecommerce.core.payment.port.PaymentIntentPort;
+import com.ruml.ecommerce.core.shared.event.OrderCancelledOrRefundedEvent;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import com.ruml.ecommerce.core.shared.port.EventPublisherPort;
 import java.math.BigDecimal;
 import java.util.UUID;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,14 +19,24 @@ public class DefaultRefundOrderUseCase implements RefundOrderUseCase {
     private final OrderPort orderPort;
     private final PaymentIntentPort paymentIntentPort;
     private final PaymentGatewayPort paymentGatewayPort;
+    private final EventPublisherPort eventPublisher;
 
     public DefaultRefundOrderUseCase(
             OrderPort orderPort,
             PaymentIntentPort paymentIntentPort,
             PaymentGatewayPort paymentGatewayPort) {
+        this(orderPort, paymentIntentPort, paymentGatewayPort, null);
+    }
+
+    public DefaultRefundOrderUseCase(
+            OrderPort orderPort,
+            PaymentIntentPort paymentIntentPort,
+            PaymentGatewayPort paymentGatewayPort,
+            EventPublisherPort eventPublisher) {
         this.orderPort = orderPort;
         this.paymentIntentPort = paymentIntentPort;
         this.paymentGatewayPort = paymentGatewayPort;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -76,6 +88,18 @@ public class DefaultRefundOrderUseCase implements RefundOrderUseCase {
 
         order.refund(refundAmount, reason, refundReference);
         orderPort.save(order);
+        if (eventPublisher != null && order.getCustomerEmail() != null && !order.getCustomerEmail().isBlank()) {
+            eventPublisher.publish(new OrderCancelledOrRefundedEvent(
+                    order.getId().value(),
+                    order.getCustomerEmail(),
+                    order.getCustomerName(),
+                    order.getStatus().name(),
+                    order.getCurrency(),
+                    refundAmount,
+                    reason,
+                    refundReference,
+                    null));
+        }
         return order;
     }
 }

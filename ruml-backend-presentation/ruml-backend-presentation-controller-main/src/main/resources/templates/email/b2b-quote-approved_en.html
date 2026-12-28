@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"/><title>B2B Quote Approved</title></head>
+<body style="margin:0;padding:24px;background:#f7f5f0;font-family:Arial,sans-serif;color:#1f1d1a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6dfd1;">
+    <tr><td style="padding:28px 32px;background:#1a1816;color:#d4b47c;text-align:center;letter-spacing:3px;font-family:Georgia,serif;font-size:20px;">RUML PARFUM B2B</td></tr>
+    <tr><td style="padding:32px;font-size:14px;line-height:1.6;">
+      <h1 style="margin:0 0 12px;font-family:Georgia,serif;font-size:22px;">Your B2B quote is approved</h1>
+      <p>Dear <strong th:text="${companyName}">Partner</strong>,</p>
+      <p>Your bespoke quote <strong th:text="${quoteId}">Q-001</strong> has been approved with the following terms:</p>
+      <div style="margin:20px 0;padding:16px;background:#f4faf6;border-left:3px solid #2f7d4a;">
+        <p th:if="${customPrice != null}" style="margin:0 0 6px;">Unit Price: <strong th:text="'JOD ' + ${customPrice}">JOD 0.00</strong></p>
+        <p th:if="${minOrderQuantity != null}" style="margin:0 0 6px;">Minimum Order Quantity: <strong th:text="${minOrderQuantity}">50</strong></p>
+        <p th:if="${expirationDate != null}" style="margin:0;">Valid Until: <strong th:text="${expirationDate}">2027-01-01</strong></p>
+      </div>
+      <p style="margin:24px 0 0;font-size:12px;color:#777;">With warm regards,<br/>Ruml Parfum B2B Desk</p>
+    </td></tr>
+  </table>
+</body>
+</html>

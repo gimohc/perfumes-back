@@ -25,7 +25,10 @@ import com.ruml.ecommerce.core.perfume.entity.ProductVariantEntity;
 import com.ruml.ecommerce.core.perfume.identity.PerfumeId;
 import com.ruml.ecommerce.core.perfume.port.PerfumePort;
 import com.ruml.ecommerce.core.perfume.port.ProductVariantPort;
+import com.ruml.ecommerce.core.shared.event.OrderConfirmedEvent;
+import com.ruml.ecommerce.core.shared.event.OrderConfirmedEvent.OrderLineSummary;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import com.ruml.ecommerce.core.shared.port.EventPublisherPort;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 
@@ -53,6 +56,7 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
     private final InventoryService inventoryService;
     private final PricingCalculationService pricingService;
     private final PromoService promoService;
+    private final EventPublisherPort eventPublisher;
 
     public DefaultSubmitOrderCommand(
             OrderPort orderPort,
@@ -61,7 +65,7 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
             OrderCatalogPort catalogPort,
             InventoryService inventoryService) {
         this(orderPort, perfumePort, variantPort, catalogPort, inventoryService,
-                new PricingCalculationService(perfumePort, variantPort, catalogPort), null);
+                new PricingCalculationService(perfumePort, variantPort, catalogPort), null, null);
     }
 
     public DefaultSubmitOrderCommand(
@@ -71,7 +75,7 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
             OrderCatalogPort catalogPort,
             InventoryService inventoryService,
             PricingCalculationService pricingService) {
-        this(orderPort, perfumePort, variantPort, catalogPort, inventoryService, pricingService, null);
+        this(orderPort, perfumePort, variantPort, catalogPort, inventoryService, pricingService, null, null);
     }
 
     public DefaultSubmitOrderCommand(
@@ -82,6 +86,29 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
             InventoryService inventoryService,
             PricingCalculationService pricingService,
             PromoService promoService) {
+        this(orderPort, perfumePort, variantPort, catalogPort, inventoryService, pricingService, promoService, null);
+    }
+
+    public DefaultSubmitOrderCommand(
+            OrderPort orderPort,
+            PerfumePort perfumePort,
+            ProductVariantPort variantPort,
+            OrderCatalogPort catalogPort,
+            InventoryService inventoryService,
+            PricingCalculationService pricingService,
+            EventPublisherPort eventPublisher) {
+        this(orderPort, perfumePort, variantPort, catalogPort, inventoryService, pricingService, null, eventPublisher);
+    }
+
+    public DefaultSubmitOrderCommand(
+            OrderPort orderPort,
+            PerfumePort perfumePort,
+            ProductVariantPort variantPort,
+            OrderCatalogPort catalogPort,
+            InventoryService inventoryService,
+            PricingCalculationService pricingService,
+            PromoService promoService,
+            EventPublisherPort eventPublisher) {
         this.orderPort = orderPort;
         this.perfumePort = perfumePort;
         this.variantPort = variantPort;
@@ -89,6 +116,7 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
         this.inventoryService = inventoryService;
         this.pricingService = pricingService;
         this.promoService = promoService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -223,6 +251,32 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
                     .sorted(Comparator.comparing(ReservationItem::variantId))
                     .toList();
             inventoryService.reserveForOrder(order.getId().value(), sortedItems, customerId);
+        }
+
+        if (eventPublisher != null && hasText(order.getCustomerEmail())) {
+            List<OrderLineSummary> lines = order.getItems().stream()
+                    .map(item -> new OrderLineSummary(
+                            resolveLineLabel(item),
+                            item.getQuantity(),
+                            item.getUnitPrice(),
+                            item.getTotalPrice()))
+                    .toList();
+            eventPublisher.publish(new OrderConfirmedEvent(
+                    order.getId().value(),
+                    order.getCustomerEmail(),
+                    order.getCustomerName(),
+                    order.getCurrency(),
+                    order.getSubtotal(),
+                    order.getDiscountAmount(),
+                    order.getShippingFee(),
+                    order.getTax(),
+                    order.getTotal(),
+                    order.getPaymentMethod(),
+                    null,
+                    order.getCliqSenderRef(),
+                    null,
+                    lines,
+                    null));
         }
 
         OrderReadModel readModel = new OrderReadModel(
@@ -408,6 +462,22 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
 
     private static boolean hasText(String s) {
         return s != null && !s.isBlank();
+    }
+
+    private static String resolveLineLabel(OrderItem item) {
+        if (hasText(item.getSku())) {
+            return item.getSku();
+        }
+        if (hasText(item.getPerfumeId())) {
+            return item.getPerfumeId();
+        }
+        if (hasText(item.getVariantId())) {
+            return item.getVariantId();
+        }
+        if (hasText(item.getCarFreshenerId())) {
+            return item.getCarFreshenerId();
+        }
+        return hasText(item.getOfferId()) ? item.getOfferId() : "Item";
     }
 
     private String resolveCustomerId() {

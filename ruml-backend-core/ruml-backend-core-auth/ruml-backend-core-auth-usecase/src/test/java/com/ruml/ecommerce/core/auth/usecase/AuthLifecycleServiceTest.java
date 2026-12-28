@@ -9,9 +9,13 @@ import com.ruml.ecommerce.core.auth.function.TokenGenerator;
 import com.ruml.ecommerce.core.auth.identity.AuthId;
 import com.ruml.ecommerce.core.auth.port.AuthPort;
 import com.ruml.ecommerce.core.auth.usecase.AuthLifecycleService.AuthSessionIssue;
+import com.ruml.ecommerce.core.shared.event.EmailVerificationRequestedEvent;
+import com.ruml.ecommerce.core.shared.event.PasswordResetRequestedEvent;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import com.ruml.ecommerce.core.shared.port.EventPublisherPort;
 import com.ruml.ecommerce.core.shared.usecase.WelcomePromoIssuer;
 import com.ruml.ecommerce.core.support.function.EmailSender;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -55,8 +59,15 @@ class AuthLifecycleServiceTest {
     @Mock
     private WelcomePromoIssuer welcomePromoIssuer;
 
+    @Mock
+    private EventPublisherPort eventPublisher;
+
     private AuthLifecycleService service() {
         return new AuthLifecycleService(authPort, passwordHasher, tokenGenerator, refreshTokenService, emailSender);
+    }
+
+    private AuthLifecycleService eventDrivenService() {
+        return new AuthLifecycleService(authPort, passwordHasher, tokenGenerator, refreshTokenService, eventPublisher);
     }
 
     @Test
@@ -177,6 +188,39 @@ class AuthLifecycleServiceTest {
 
         assertTrue(user.isEmailVerified());
         verify(authPort).save(user);
+    }
+
+    @Test
+    void eventDrivenRegisterAndResetPublishRedactedDomainEventsWithFifteenMinuteTtl() {
+        when(authPort.existsByEmailIgnoreCase("ev@ruml.jo")).thenReturn(false);
+        when(passwordHasher.hash("StrongPassword123!")).thenReturn("hashed-pw");
+        when(authPort.save(any(AuthEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(tokenGenerator.generateToken(anyString(), eq("CUSTOMER"))).thenReturn("access-tok");
+        when(refreshTokenService.issueRefreshToken(anyString())).thenReturn("refresh-tok");
+
+        eventDrivenService().register(
+                new RegisterRequest("ev@ruml.jo", "StrongPassword123!", "Sara", "+962790001122"));
+
+        ArgumentCaptor<Object> eventCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publish(eventCaptor.capture());
+        EmailVerificationRequestedEvent verifyEvent = (EmailVerificationRequestedEvent) eventCaptor.getValue();
+        assertEquals("ev@ruml.jo", verifyEvent.email());
+        assertEquals(24, verifyEvent.expiresHours());
+        assertTrue(!verifyEvent.toString().contains(verifyEvent.verificationToken()));
+
+        AuthEntity user = new AuthEntity(new AuthId("u-9"), "ev@ruml.jo", "hash", "CUSTOMER");
+        when(authPort.findByEmail("ev@ruml.jo")).thenReturn(Optional.of(user));
+
+        Instant before = Instant.now();
+        eventDrivenService().requestPasswordReset("ev@ruml.jo");
+        Duration ttl = Duration.between(before, user.getResetTokenExpiresAt());
+        assertTrue(ttl.toMinutes() >= 14 && ttl.toMinutes() <= 16);
+
+        ArgumentCaptor<Object> resetCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, org.mockito.Mockito.times(2)).publish(resetCaptor.capture());
+        PasswordResetRequestedEvent resetEvent = (PasswordResetRequestedEvent) resetCaptor.getAllValues().get(1);
+        assertEquals(15, resetEvent.expiresMinutes());
+        assertTrue(!resetEvent.toString().contains(resetEvent.resetToken()));
     }
 
     @Test

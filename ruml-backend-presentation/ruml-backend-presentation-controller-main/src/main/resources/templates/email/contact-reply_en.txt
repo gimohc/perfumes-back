@@ -1,0 +1,9 @@
+RUML PARFUM - Reply to Your Inquiry
+
+Dear [(${senderName})],
+[# th:if="${originalSubject != null}"]Regarding: [(${originalSubject})]
+[/]
+[(${replyBody})]
+
+With warm regards,
+Ruml Parfum Concierge

@@ -31,6 +31,10 @@ spring:
 app:
   mail:
     from: ${MAIL_FROM:concierge@rumlparfum.jo}
+    frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:3000}
+    cliq-alias: ${CLIQ_ALIAS:RUMLPARFUM}
+    max-retries: ${MAIL_MAX_RETRIES:3}
+    retry-delay-ms: ${MAIL_RETRY_DELAY_MS:500}
 
 security:
   jwt:

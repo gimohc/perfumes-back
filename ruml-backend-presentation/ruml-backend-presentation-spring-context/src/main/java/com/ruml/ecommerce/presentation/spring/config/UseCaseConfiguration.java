@@ -70,6 +70,7 @@ import com.ruml.ecommerce.core.perfume.usecase.ListPerfumesQuery;
 import com.ruml.ecommerce.core.perfume.usecase.impl.DefaultCreatePerfumeUseCase;
 import com.ruml.ecommerce.core.perfume.usecase.impl.DefaultGetPerfumesUseCase;
 import com.ruml.ecommerce.core.perfume.usecase.port.PerfumeQueryPort;
+import com.ruml.ecommerce.core.shared.port.EventPublisherPort;
 import com.ruml.ecommerce.core.shared.usecase.WelcomePromoIssuer;
 import com.ruml.ecommerce.core.store.port.StorePort;
 import com.ruml.ecommerce.core.store.port.StoreReadPort;
@@ -78,7 +79,6 @@ import com.ruml.ecommerce.core.store.usecase.UpdateStoreSettingsUseCase;
 import com.ruml.ecommerce.core.store.usecase.impl.DefaultGetStoreSettingsUseCase;
 import com.ruml.ecommerce.core.store.usecase.impl.DefaultUpdateStoreSettingsUseCase;
 import com.ruml.ecommerce.core.support.function.EmailSender;
-import com.ruml.ecommerce.core.support.function.impl.SmtpEmailSender;
 import com.ruml.ecommerce.core.support.port.SupportPort;
 import com.ruml.ecommerce.core.support.port.SupportReadPort;
 import com.ruml.ecommerce.core.support.usecase.GetMessagesUseCase;
@@ -90,8 +90,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.interceptor.MatchAlwaysTransactionAttributeSource;
@@ -163,18 +161,6 @@ public class UseCaseConfiguration {
     }
 
     @Bean
-    public EmailSender emailSender(
-            ObjectProvider<JavaMailSender> mailSenderProvider,
-            @Value("${app.mail.from:concierge@rumlparfum.jo}") String fromAddress) {
-        JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
-        if (mailSender instanceof JavaMailSenderImpl impl
-                && (impl.getHost() == null || impl.getHost().isBlank())) {
-            mailSender = null;
-        }
-        return new SmtpEmailSender(mailSender, fromAddress);
-    }
-
-    @Bean
     public AuthLifecycleService authLifecycleService(
             AuthPort authPort,
             PasswordHasher passwordHasher,
@@ -182,12 +168,13 @@ public class UseCaseConfiguration {
             RefreshTokenService refreshTokenService,
             EmailSender emailSender,
             ObjectProvider<WelcomePromoIssuer> welcomePromoIssuerProvider,
+            EventPublisherPort eventPublisher,
             PlatformTransactionManager txManager) {
         return txProxy(
                 AuthLifecycleService.class,
                 new AuthLifecycleService(
                         authPort, passwordHasher, tokenGenerator, refreshTokenService, emailSender,
-                        welcomePromoIssuerProvider.getIfAvailable()),
+                        eventPublisher, welcomePromoIssuerProvider.getIfAvailable()),
                 txManager,
                 false);
     }
@@ -289,12 +276,13 @@ public class UseCaseConfiguration {
             InventoryService inventoryService,
             PricingCalculationService pricingCalculationService,
             PromoService promoService,
+            EventPublisherPort eventPublisher,
             PlatformTransactionManager txManager) {
         return txProxy(
                 SubmitOrderCommand.class,
                 new DefaultSubmitOrderCommand(
                         orderPort, perfumePort, productVariantPort, orderCatalogPort,
-                        inventoryService, pricingCalculationService, promoService),
+                        inventoryService, pricingCalculationService, promoService, eventPublisher),
                 txManager,
                 false);
     }
@@ -317,10 +305,11 @@ public class UseCaseConfiguration {
     public UpdateOrderStatusUseCase updateOrderStatusUseCase(
             OrderPort orderPort,
             InventoryService inventoryService,
+            EventPublisherPort eventPublisher,
             PlatformTransactionManager txManager) {
         return txProxy(
                 UpdateOrderStatusUseCase.class,
-                new DefaultUpdateOrderStatusUseCase(orderPort, inventoryService),
+                new DefaultUpdateOrderStatusUseCase(orderPort, inventoryService, eventPublisher),
                 txManager,
                 false);
     }
@@ -329,10 +318,11 @@ public class UseCaseConfiguration {
     public CancelOrderUseCase cancelOrderUseCase(
             OrderPort orderPort,
             InventoryService inventoryService,
+            EventPublisherPort eventPublisher,
             PlatformTransactionManager txManager) {
         return txProxy(
                 CancelOrderUseCase.class,
-                new DefaultCancelOrderUseCase(orderPort, inventoryService),
+                new DefaultCancelOrderUseCase(orderPort, inventoryService, eventPublisher),
                 txManager,
                 false);
     }
@@ -342,10 +332,11 @@ public class UseCaseConfiguration {
             OrderPort orderPort,
             PaymentIntentPort paymentIntentPort,
             PaymentGatewayPort paymentGatewayPort,
+            EventPublisherPort eventPublisher,
             PlatformTransactionManager txManager) {
         return txProxy(
                 RefundOrderUseCase.class,
-                new DefaultRefundOrderUseCase(orderPort, paymentIntentPort, paymentGatewayPort),
+                new DefaultRefundOrderUseCase(orderPort, paymentIntentPort, paymentGatewayPort, eventPublisher),
                 txManager,
                 false);
     }
@@ -354,10 +345,11 @@ public class UseCaseConfiguration {
     @Bean
     public SubmitContactFormUseCase submitContactFormUseCase(
             SupportPort supportPort,
+            EventPublisherPort eventPublisher,
             PlatformTransactionManager txManager) {
         return txProxy(
                 SubmitContactFormUseCase.class,
-                new DefaultSubmitContactFormUseCase(supportPort),
+                new DefaultSubmitContactFormUseCase(supportPort, eventPublisher),
                 txManager,
                 false);
     }
@@ -389,10 +381,11 @@ public class UseCaseConfiguration {
     @Bean
     public SubmitQuoteUseCase submitQuoteUseCase(
             B2BQuotePort quotePort,
+            EventPublisherPort eventPublisher,
             PlatformTransactionManager txManager) {
         return txProxy(
                 SubmitQuoteUseCase.class,
-                new DefaultSubmitQuoteUseCase(quotePort),
+                new DefaultSubmitQuoteUseCase(quotePort, eventPublisher),
                 txManager,
                 false);
     }
@@ -411,10 +404,11 @@ public class UseCaseConfiguration {
     @Bean
     public ApproveQuoteUseCase approveQuoteUseCase(
             B2BQuotePort quotePort,
+            EventPublisherPort eventPublisher,
             PlatformTransactionManager txManager) {
         return txProxy(
                 ApproveQuoteUseCase.class,
-                new DefaultApproveQuoteUseCase(quotePort),
+                new DefaultApproveQuoteUseCase(quotePort, eventPublisher),
                 txManager,
                 false);
     }

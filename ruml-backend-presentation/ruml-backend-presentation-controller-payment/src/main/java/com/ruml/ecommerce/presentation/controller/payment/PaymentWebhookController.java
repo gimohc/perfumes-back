@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ruml.ecommerce.core.inventory.usecase.InventoryService;
 import com.ruml.ecommerce.core.order.entity.OrderEntity;
+import com.ruml.ecommerce.core.order.entity.OrderItem;
 import com.ruml.ecommerce.core.order.entity.OrderStatus;
 import com.ruml.ecommerce.core.order.identity.OrderId;
 import com.ruml.ecommerce.core.order.port.OrderPort;
@@ -15,15 +16,20 @@ import com.ruml.ecommerce.core.payment.entity.PaymentIntentId;
 import com.ruml.ecommerce.core.payment.entity.PaymentStatus;
 import com.ruml.ecommerce.core.payment.port.PaymentGatewayPort;
 import com.ruml.ecommerce.core.payment.port.PaymentIntentPort;
+import com.ruml.ecommerce.core.shared.event.OrderConfirmedEvent;
+import com.ruml.ecommerce.core.shared.event.OrderConfirmedEvent.OrderLineSummary;
+import com.ruml.ecommerce.core.shared.port.EventPublisherPort;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.Collections;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -61,6 +67,7 @@ public class PaymentWebhookController {
     private final OrderPort orderPort;
     private final InventoryService inventoryService;
     private final TransactionTemplate transactionTemplate;
+    private final EventPublisherPort eventPublisher;
     private final Set<String> processedEventKeys = Collections.synchronizedSet(
             Collections.newSetFromMap(new LinkedHashMap<>(128, 0.75f, false) {
                 @Override
@@ -75,11 +82,23 @@ public class PaymentWebhookController {
             OrderPort orderPort,
             InventoryService inventoryService,
             TransactionTemplate transactionTemplate) {
+        this(paymentGatewayPort, paymentIntentPort, orderPort, inventoryService, transactionTemplate, null);
+    }
+
+    @Autowired
+    public PaymentWebhookController(
+            PaymentGatewayPort paymentGatewayPort,
+            PaymentIntentPort paymentIntentPort,
+            OrderPort orderPort,
+            InventoryService inventoryService,
+            TransactionTemplate transactionTemplate,
+            EventPublisherPort eventPublisher) {
         this.paymentGatewayPort = paymentGatewayPort;
         this.paymentIntentPort = paymentIntentPort;
         this.orderPort = orderPort;
         this.inventoryService = inventoryService;
         this.transactionTemplate = transactionTemplate;
+        this.eventPublisher = eventPublisher;
     }
 
     @PostMapping("/tap")
@@ -223,7 +242,45 @@ public class PaymentWebhookController {
             inventoryService.deductReserved(
                     order.getId().value(),
                     "payment-webhook:tap");
+            publishTapReceipt(order, chargeId);
         });
+    }
+
+    private void publishTapReceipt(OrderEntity order, String chargeId) {
+        if (eventPublisher == null || order.getCustomerEmail() == null || order.getCustomerEmail().isBlank()) {
+            return;
+        }
+        List<OrderLineSummary> lines = order.getItems().stream()
+                .map(item -> new OrderLineSummary(
+                        resolveLineLabel(item),
+                        item.getQuantity(),
+                        item.getUnitPrice(),
+                        item.getTotalPrice()))
+                .toList();
+        eventPublisher.publish(new OrderConfirmedEvent(
+                order.getId().value(),
+                order.getCustomerEmail(),
+                order.getCustomerName(),
+                order.getCurrency(),
+                order.getSubtotal(),
+                order.getDiscountAmount(),
+                order.getShippingFee(),
+                order.getTax(),
+                order.getTotal(),
+                "TAP",
+                null,
+                null,
+                chargeId,
+                lines,
+                null));
+    }
+
+    private static String resolveLineLabel(OrderItem item) {
+        if (item.getSku() != null && !item.getSku().isBlank()) return item.getSku();
+        if (item.getPerfumeId() != null && !item.getPerfumeId().isBlank()) return item.getPerfumeId();
+        if (item.getVariantId() != null && !item.getVariantId().isBlank()) return item.getVariantId();
+        if (item.getCarFreshenerId() != null && !item.getCarFreshenerId().isBlank()) return item.getCarFreshenerId();
+        return item.getOfferId() != null ? item.getOfferId() : "Item";
     }
 
     private void handlePaymentFailure(

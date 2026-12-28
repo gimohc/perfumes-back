@@ -1,6 +1,7 @@
 package com.ruml.ecommerce.presentation.controller.payment;
 
 import com.ruml.ecommerce.core.order.entity.OrderEntity;
+import com.ruml.ecommerce.core.order.entity.OrderItem;
 import com.ruml.ecommerce.core.order.entity.OrderStatus;
 import com.ruml.ecommerce.core.order.identity.OrderId;
 import com.ruml.ecommerce.core.order.port.OrderPort;
@@ -9,16 +10,24 @@ import com.ruml.ecommerce.core.payment.entity.PaymentIntentId;
 import com.ruml.ecommerce.core.payment.entity.PaymentStatus;
 import com.ruml.ecommerce.core.payment.port.PaymentGatewayPort;
 import com.ruml.ecommerce.core.payment.port.PaymentIntentPort;
+import com.ruml.ecommerce.core.shared.event.OrderConfirmedEvent;
+import com.ruml.ecommerce.core.shared.event.OrderConfirmedEvent.OrderLineSummary;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import com.ruml.ecommerce.core.shared.port.EventPublisherPort;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
+import com.ruml.ecommerce.core.store.entity.StoreEntity;
+import com.ruml.ecommerce.core.store.identity.StoreId;
+import com.ruml.ecommerce.core.store.port.StorePort;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,14 +49,28 @@ public class PaymentController {
     private final OrderPort orderPort;
     private final PaymentIntentPort paymentIntentPort;
     private final PaymentGatewayPort paymentGatewayPort;
+    private final EventPublisherPort eventPublisher;
+    private final StorePort storePort;
 
     public PaymentController(
             OrderPort orderPort,
             PaymentIntentPort paymentIntentPort,
             PaymentGatewayPort paymentGatewayPort) {
+        this(orderPort, paymentIntentPort, paymentGatewayPort, null, null);
+    }
+
+    @Autowired
+    public PaymentController(
+            OrderPort orderPort,
+            PaymentIntentPort paymentIntentPort,
+            PaymentGatewayPort paymentGatewayPort,
+            EventPublisherPort eventPublisher,
+            StorePort storePort) {
         this.orderPort = orderPort;
         this.paymentIntentPort = paymentIntentPort;
         this.paymentGatewayPort = paymentGatewayPort;
+        this.eventPublisher = eventPublisher;
+        this.storePort = storePort;
     }
 
     @PostMapping("/intents")
@@ -68,6 +91,7 @@ public class PaymentController {
             }
             order.awaitCliqVerification(request.cliqSenderRef().trim());
             orderPort.save(order);
+            publishCliqInstructions(order);
             return ResponseEntity.ok(new CreatePaymentIntentResponse(
                     order.getId().value(),
                     order.getStatus().name(),
@@ -127,6 +151,49 @@ public class PaymentController {
                 saved.getId().value(),
                 saved.getRedirectUrl(),
                 null));
+    }
+
+    private void publishCliqInstructions(OrderEntity order) {
+        if (eventPublisher == null || order.getCustomerEmail() == null || order.getCustomerEmail().isBlank()) {
+            return;
+        }
+        String cliqAlias = null;
+        if (storePort != null) {
+            cliqAlias = storePort.findById(new StoreId("store-uuid-0001"))
+                    .map(StoreEntity::getCliqAlias)
+                    .orElse(null);
+        }
+        List<OrderLineSummary> lines = order.getItems().stream()
+                .map(item -> new OrderLineSummary(
+                        resolveLineLabel(item),
+                        item.getQuantity(),
+                        item.getUnitPrice(),
+                        item.getTotalPrice()))
+                .toList();
+        eventPublisher.publish(new OrderConfirmedEvent(
+                order.getId().value(),
+                order.getCustomerEmail(),
+                order.getCustomerName(),
+                order.getCurrency(),
+                order.getSubtotal(),
+                order.getDiscountAmount(),
+                order.getShippingFee(),
+                order.getTax(),
+                order.getTotal(),
+                "CLIQ",
+                cliqAlias,
+                order.getCliqSenderRef(),
+                null,
+                lines,
+                null));
+    }
+
+    private static String resolveLineLabel(OrderItem item) {
+        if (item.getSku() != null && !item.getSku().isBlank()) return item.getSku();
+        if (item.getPerfumeId() != null && !item.getPerfumeId().isBlank()) return item.getPerfumeId();
+        if (item.getVariantId() != null && !item.getVariantId().isBlank()) return item.getVariantId();
+        if (item.getCarFreshenerId() != null && !item.getCarFreshenerId().isBlank()) return item.getCarFreshenerId();
+        return item.getOfferId() != null ? item.getOfferId() : "Item";
     }
 
     private void enforceOrderAccess(OrderEntity order) {

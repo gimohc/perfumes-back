@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"/><title>تمت الموافقة على عرض السعر</title></head>
+<body style="margin:0;padding:24px;background:#f7f5f0;font-family:Tahoma,Arial,sans-serif;color:#1f1d1a;direction:rtl;text-align:right;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6dfd1;">
+    <tr><td style="padding:28px 32px;background:#1a1816;color:#d4b47c;text-align:center;font-size:20px;">رمل للعطور للأعمال | B2B</td></tr>
+    <tr><td style="padding:32px;font-size:14px;line-height:1.8;">
+      <h1 style="margin:0 0 12px;font-size:22px;">تمت الموافقة على عرض السعر</h1>
+      <p>السادة <strong th:text="${companyName}">شركاؤنا</strong>،</p>
+      <p>تمت الموافقة على عرض السعر رقم <strong th:text="${quoteId}">Q-001</strong> بالشروط التالية:</p>
+      <div style="margin:20px 0;padding:16px;background:#f4faf6;border-right:3px solid #2f7d4a;">
+        <p th:if="${customPrice != null}" style="margin:0 0 6px;">سعر الوحدة: <strong th:text="'JOD ' + ${customPrice}">JOD 0.00</strong></p>
+        <p th:if="${minOrderQuantity != null}" style="margin:0 0 6px;">الحد الأدنى للطلب: <strong th:text="${minOrderQuantity}">50</strong></p>
+        <p th:if="${expirationDate != null}" style="margin:0;">صالح حتى: <strong th:text="${expirationDate}">2027-01-01</strong></p>
+      </div>
+      <p style="margin:24px 0 0;font-size:12px;color:#777;">مع أطيب التحيات،<br/>فريق مبيعات الشركات - رمل للعطور</p>
+    </td></tr>
+  </table>
+</body>
+</html>

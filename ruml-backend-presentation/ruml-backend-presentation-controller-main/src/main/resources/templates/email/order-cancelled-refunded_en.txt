@@ -1,0 +1,11 @@
+RUML PARFUM - [# th:if="${isRefund}"]Refund Update[/][# th:unless="${isRefund}"]Order Cancelled[/]
+
+Dear [(${customerName})],
+
+Order [(${orderId})] status: [(${eventType})]
+[# th:if="${isRefund}"]Refunded Amount: [(${currency})] [(${amount})]
+[/][# th:if="${refundReference != null}"]Reference: [(${refundReference})]
+[/][# th:if="${reason != null}"]Reason: [(${reason})]
+[/]
+With warm regards,
+Ruml Parfum Concierge

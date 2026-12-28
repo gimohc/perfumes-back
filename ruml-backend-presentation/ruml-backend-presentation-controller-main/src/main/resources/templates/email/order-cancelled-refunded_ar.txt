@@ -1,0 +1,11 @@
+رمل للعطور - [# th:if="${isRefund}"]تحديث استرداد المبلغ[/][# th:unless="${isRefund}"]تم إلغاء الطلب[/]
+
+مرحباً [(${customerName})],
+
+حالة الطلب [(${orderId})]: [(${eventType})]
+[# th:if="${isRefund}"]المبلغ المسترد: [(${currency})] [(${amount})]
+[/][# th:if="${refundReference != null}"]المرجع: [(${refundReference})]
+[/][# th:if="${reason != null}"]السبب: [(${reason})]
+[/]
+مع أطيب التحيات،
+فريق رمل للعطور

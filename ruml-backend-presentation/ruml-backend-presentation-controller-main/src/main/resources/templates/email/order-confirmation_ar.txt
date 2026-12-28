@@ -1,0 +1,28 @@
+رمل للعطور - تأكيد الطلب
+
+مرحباً [(${customerName})],
+
+شكراً لطلبك! رقم الطلب: [(${orderId})]
+[# th:if="${isCliq}"]
+تعليمات الدفع عبر كليك (CliQ):
+- الاسم المستعار (Alias): [(${cliqAlias})]
+- رمز المرجع: [(${cliqReference})]
+- المبلغ المطلوب: [(${currency})] [(${total})]
+يرجى كتابة رمز المرجع في ملاحظة التحويل.
+[/][# th:if="${isTap}"]
+إيصال الدفع (Tap Payments):
+- الحالة: مدفوع
+[# th:if="${paymentReference != null}"]- رقم العملية: [(${paymentReference})]
+[/]- المبلغ المدفوع: [(${currency})] [(${total})]
+[/]
+المنتجات:
+[# th:each="item : ${items}"]- [(${item.label})] x[(${item.quantity})] @ [(${item.unitPrice})] = [(${item.totalPrice})]
+[/]
+المجموع الفرعي: [(${currency})] [(${subtotal})]
+[# th:if="${hasDiscount}"]الخصم: -[(${currency})] [(${discountAmount})]
+[/]الشحن: [(${currency})] [(${shippingFee})]
+الضريبة (16%): [(${currency})] [(${tax})]
+الإجمالي: [(${currency})] [(${total})]
+
+مع أطيب التحيات،
+فريق رمل للعطور

@@ -1,0 +1,11 @@
+RUML PARFUM B2B - Quote Approved
+
+Dear [(${companyName})],
+
+Your B2B quote [(${quoteId})] has been approved!
+[# th:if="${customPrice != null}"]Unit Price: JOD [(${customPrice})]
+[/][# th:if="${minOrderQuantity != null}"]Minimum Order Quantity: [(${minOrderQuantity})]
+[/][# th:if="${expirationDate != null}"]Valid Until: [(${expirationDate})]
+[/]
+With warm regards,
+Ruml Parfum B2B Desk

@@ -1,0 +1,11 @@
+رمل للعطور للأعمال - تمت الموافقة على عرض السعر
+
+السادة [(${companyName})],
+
+تمت الموافقة على عرض السعر رقم [(${quoteId})]!
+[# th:if="${customPrice != null}"]سعر الوحدة: JOD [(${customPrice})]
+[/][# th:if="${minOrderQuantity != null}"]الحد الأدنى للطلب: [(${minOrderQuantity})]
+[/][# th:if="${expirationDate != null}"]صالح حتى: [(${expirationDate})]
+[/]
+مع أطيب التحيات،
+فريق مبيعات الشركات - رمل للعطور

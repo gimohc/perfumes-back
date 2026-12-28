@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8"/>
+  <title>تأكيد الطلب</title>
+</head>
+<body style="margin:0;padding:24px;background:#f7f5f0;font-family:Tahoma,Arial,sans-serif;color:#1f1d1a;direction:rtl;text-align:right;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6dfd1;">
+    <tr>
+      <td style="padding:28px 32px;background:#1a1816;color:#d4b47c;text-align:center;font-size:20px;">
+        رمل للعطور | RUML PARFUM
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:32px;font-size:14px;line-height:1.8;">
+        <h1 style="margin:0 0 12px;font-size:22px;color:#1a1816;">شكراً لطلبك من رمل للعطور</h1>
+        <p style="margin:0 0 16px;">مرحباً <strong th:text="${customerName}">عميلنا العزيز</strong>،</p>
+        <p style="margin:0 0 16px;">تم تأكيد طلبك رقم <strong th:text="${orderId}">ORD-001</strong> بنجاح.</p>
+
+        <div th:if="${isCliq}" style="margin:20px 0;padding:16px;background:#faf7f2;border-right:3px solid #d4b47c;">
+          <h2 style="margin:0 0 8px;font-size:15px;color:#1a1816;">تعليمات الدفع عبر كليك (CliQ)</h2>
+          <p style="margin:0 0 6px;">الاسم المستعار (Alias): <strong th:text="${cliqAlias}">RUMLPARFUM</strong></p>
+          <p style="margin:0 0 6px;">رمز المرجع: <strong th:text="${cliqReference}">ORD-001</strong></p>
+          <p style="margin:0;">المبلغ المطلوب: <strong th:text="${currency} + ' ' + ${total}">JOD 0.00</strong></p>
+          <p style="margin:8px 0 0;font-size:12px;color:#666;">يرجى كتابة رمز المرجع في ملاحظة التحويل لتسريع عملية التحقق.</p>
+        </div>
+
+        <div th:if="${isTap}" style="margin:20px 0;padding:16px;background:#f4faf6;border-right:3px solid #2f7d4a;">
+          <h2 style="margin:0 0 8px;font-size:15px;color:#1a1816;">إيصال الدفع (Tap Payments)</h2>
+          <p style="margin:0 0 6px;">الحالة: <strong>مدفوع</strong></p>
+          <p th:if="${paymentReference != null}" style="margin:0 0 6px;">رقم العملية: <strong th:text="${paymentReference}">chg_123</strong></p>
+          <p style="margin:0;">المبلغ المدفوع: <strong th:text="${currency} + ' ' + ${total}">JOD 0.00</strong></p>
+        </div>
+
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="8" style="border-collapse:collapse;margin:20px 0;font-size:13px;">
+          <thead>
+            <tr style="border-bottom:1px solid #d4b47c;text-align:right;">
+              <th>المنتج</th>
+              <th style="text-align:left;">الكمية</th>
+              <th style="text-align:left;">السعر</th>
+              <th style="text-align:left;">المجموع</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr th:each="item : ${items}" style="border-bottom:1px solid #eee;">
+              <td th:text="${item.label}">Item</td>
+              <td style="text-align:left;" th:text="${item.quantity}">1</td>
+              <td style="text-align:left;" th:text="${item.unitPrice}">0.00</td>
+              <td style="text-align:left;" th:text="${item.totalPrice}">0.00</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="4" style="font-size:13px;">
+          <tr><td>المجموع الفرعي</td><td style="text-align:left;" th:text="${currency} + ' ' + ${subtotal}">JOD 0.00</td></tr>
+          <tr th:if="${hasDiscount}"><td>الخصم</td><td style="text-align:left;" th:text="'-' + ${currency} + ' ' + ${discountAmount}">-JOD 0.00</td></tr>
+          <tr><td>الشحن</td><td style="text-align:left;" th:text="${currency} + ' ' + ${shippingFee}">JOD 0.00</td></tr>
+          <tr><td>الضريبة (16%)</td><td style="text-align:left;" th:text="${currency} + ' ' + ${tax}">JOD 0.00</td></tr>
+          <tr style="font-weight:bold;border-top:1px solid #1a1816;">
+            <td style="padding-top:8px;">الإجمالي</td>
+            <td style="text-align:left;padding-top:8px;" th:text="${currency} + ' ' + ${total}">JOD 0.00</td>
+          </tr>
+        </table>
+
+        <p style="margin:24px 0 0;font-size:12px;color:#777;">مع أطيب التحيات،<br/>فريق رمل للعطور</p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

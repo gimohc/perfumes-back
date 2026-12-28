@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"/><title>تأكيد البريد الإلكتروني</title></head>
+<body style="margin:0;padding:24px;background:#f7f5f0;font-family:Tahoma,Arial,sans-serif;color:#1f1d1a;direction:rtl;text-align:right;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e6dfd1;">
+    <tr><td style="padding:28px 32px;background:#1a1816;color:#d4b47c;text-align:center;font-size:20px;">رمل للعطور | RUML PARFUM</td></tr>
+    <tr><td style="padding:32px;font-size:14px;line-height:1.8;">
+      <h1 style="margin:0 0 12px;font-size:22px;">تأكيد بريدك الإلكتروني</h1>
+      <p>مرحباً <strong th:text="${name}">عميلنا العزيز</strong>،</p>
+      <p>أهلاً بك في رمل للعطور. يرجى تأكيد بريدك الإلكتروني عبر الزر التالي:</p>
+      <p style="margin:24px 0;text-align:center;">
+        <a th:href="${verificationUrl}" style="display:inline-block;padding:12px 28px;background:#1a1816;color:#d4b47c;text-decoration:none;font-weight:bold;">تأكيد البريد الإلكتروني</a>
+      </p>
+      <p style="font-size:12px;color:#666;">تنتهي صلاحية هذا الرابط خلال <span th:text="${expiresHours}">24</span> ساعة.</p>
+      <p style="font-size:12px;color:#777;word-break:break-all;" th:text="${verificationUrl}">https://rumlparfum.jo/verify-email</p>
+      <p style="margin:24px 0 0;font-size:12px;color:#777;">مع أطيب التحيات،<br/>فريق رمل للعطور</p>
+    </td></tr>
+  </table>
+</body>
+</html>
