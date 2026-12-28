@@ -16,7 +16,7 @@ public class PaginationMapper {
 
     public static final Set<String> PERFUME_SORT_FIELDS = Set.of("id", "name", "price", "stockQuantity", "createdAt");
     public static final Set<String> ORDER_SORT_FIELDS = Set.of("id", "status", "total", "createdAt");
-    public static final Set<String> AUDIT_SORT_FIELDS = Set.of("id", "adminId", "action", "resource", "timestamp");
+    public static final Set<String> AUDIT_SORT_FIELDS = Set.of("id", "adminId", "adminEmail", "action", "resource", "resourceId", "timestamp");
     public static final Set<String> MESSAGE_SORT_FIELDS = Set.of("id", "senderEmail", "subject", "replied", "createdAt");
     public static final Set<String> INVOICE_SORT_FIELDS = Set.of("id", "status", "customerEmail", "companyName", "createdAt");
 

@@ -20,6 +20,9 @@ public class ReviewEntity {
     @Column(name = "perfume_id")
     private String perfumeId;
 
+    @Column(name = "user_id")
+    private String userId;
+
     @Column(name = "author_name", nullable = false)
     private String authorName;
 
@@ -66,8 +69,17 @@ public class ReviewEntity {
                         String governorateEn, String governorateAr, int rating,
                         String commentEn, String commentAr, String signatureBlend,
                         boolean verified, String status) {
+        this(id, perfumeId, null, authorName, authorAr, governorateEn, governorateAr,
+                rating, commentEn, commentAr, signatureBlend, verified, status);
+    }
+
+    public ReviewEntity(String id, String perfumeId, String userId, String authorName, String authorAr,
+                        String governorateEn, String governorateAr, int rating,
+                        String commentEn, String commentAr, String signatureBlend,
+                        boolean verified, String status) {
         this.id = id;
         this.perfumeId = perfumeId;
+        this.userId = userId;
         this.authorName = authorName;
         this.authorAr = authorAr;
         this.governorateEn = governorateEn;
@@ -77,7 +89,7 @@ public class ReviewEntity {
         this.commentAr = commentAr;
         this.signatureBlend = signatureBlend;
         this.verified = verified;
-        this.status = (status == null || status.isBlank()) ? "PENDING" : status;
+        this.status = (status == null || status.isBlank()) ? "PENDING_MODERATION" : status;
     }
 
     public void moderate(String status, Boolean verified, Integer rating, String commentEn, String commentAr) {
@@ -102,6 +114,7 @@ public class ReviewEntity {
 
     public String getId() { return id; }
     public String getPerfumeId() { return perfumeId; }
+    public String getUserId() { return userId; }
     public String getAuthorName() { return authorName; }
     public String getAuthorAr() { return authorAr; }
     public String getGovernorateEn() { return governorateEn; }

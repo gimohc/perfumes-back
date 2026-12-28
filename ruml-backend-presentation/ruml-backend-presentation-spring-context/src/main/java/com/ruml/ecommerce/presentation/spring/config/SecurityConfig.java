@@ -154,6 +154,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/b2b/invoices").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/b2b/quotes/*/negotiate").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/b2b/quotes/*/approve", "/api/b2b/quotes/*/reject", "/api/b2b/quotes/*/convert-to-order").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/perfumes/*/reviews").authenticated()
                         .requestMatchers(HttpMethod.POST, CATALOG_AND_STORE_PATHS).hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.PUT, CATALOG_AND_STORE_PATHS).hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.PATCH, CATALOG_AND_STORE_PATHS).hasAnyRole("ADMIN", "SUPER_ADMIN")

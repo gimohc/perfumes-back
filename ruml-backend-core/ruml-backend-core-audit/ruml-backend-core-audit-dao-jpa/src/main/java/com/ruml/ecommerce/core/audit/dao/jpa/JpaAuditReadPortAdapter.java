@@ -30,8 +30,13 @@ public class JpaAuditReadPortAdapter implements AuditReadPort {
         return new AuditReadModel(
                 entity.getId().value(),
                 entity.getAdminId(),
+                entity.getAdminEmail(),
                 entity.getAction(),
                 entity.getResource(),
+                entity.getResourceId(),
+                entity.getBeforeState(),
+                entity.getAfterState(),
+                entity.getIpAddress(),
                 entity.getTimestamp()
         );
     }

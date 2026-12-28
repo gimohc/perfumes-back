@@ -28,6 +28,11 @@
             <artifactId>ruml-backend-core-store-factory</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>com.ruml.ecommerce</groupId>
+            <artifactId>ruml-backend-presentation-controller-shared</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 
 </project>

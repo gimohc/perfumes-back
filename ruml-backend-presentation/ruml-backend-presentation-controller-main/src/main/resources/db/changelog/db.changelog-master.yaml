@@ -17,3 +17,5 @@ databaseChangeLog:
       file: db/changelog/changesets/08-order-lifecycle-and-payments.yaml
   - include:
       file: db/changelog/changesets/09-promos-and-newsletter.yaml
+  - include:
+      file: db/changelog/changesets/09-audit-logs-and-reviews.yaml

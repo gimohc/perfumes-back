@@ -38,6 +38,7 @@ import com.ruml.ecommerce.core.b2b.usecase.ListInvoicesQuery;
 import com.ruml.ecommerce.core.shared.entity.pagination.PageQuery;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
+import com.ruml.ecommerce.presentation.controller.shared.AuditedAdminAction;
 
 @RestController
 @Tag(name = "B2B", description = "B2B Quotes & Invoices API")
@@ -75,6 +76,7 @@ public class B2bController {
 
     @PatchMapping("/quotes/{id}/negotiate")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "B2B_QUOTE_NEGOTIATE", resource = "b2b_quote")
     @Operation(summary = "Negotiate terms for a B2B quote (Admin only)")
     public ResponseEntity<NegotiateQuoteResponse> negotiateQuote(
             @PathVariable String id,
@@ -86,6 +88,7 @@ public class B2bController {
 
     @PostMapping("/quotes/{id}/approve")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "B2B_QUOTE_APPROVE", resource = "b2b_quote")
     @Operation(summary = "Approve a negotiated B2B quote (Admin only)")
     public ResponseEntity<NegotiateQuoteResponse> approveQuote(@PathVariable String id) {
         return ResponseEntity.ok(approveQuoteUseCase.execute(id));
@@ -93,6 +96,7 @@ public class B2bController {
 
     @PostMapping("/quotes/{id}/reject")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "B2B_QUOTE_REJECT", resource = "b2b_quote")
     @Operation(summary = "Reject a B2B quote (Admin only)")
     public ResponseEntity<NegotiateQuoteResponse> rejectQuote(@PathVariable String id) {
         return ResponseEntity.ok(rejectQuoteUseCase.execute(id));
@@ -100,6 +104,7 @@ public class B2bController {
 
     @PostMapping("/quotes/{id}/convert-to-order")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "B2B_QUOTE_CONVERT", resource = "b2b_quote")
     @Operation(summary = "Convert an approved B2B quote into an order (Admin only)")
     public ResponseEntity<ConvertQuoteToOrderResult> convertQuoteToOrder(@PathVariable String id) {
         RequesterContext requester = RequesterContextHolder.getContext();

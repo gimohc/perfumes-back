@@ -1,8 +1,11 @@
 package com.ruml.ecommerce.presentation.spring.config;
 
+import com.ruml.ecommerce.core.audit.port.AuditPort;
 import com.ruml.ecommerce.core.audit.port.AuditReadPort;
 import com.ruml.ecommerce.core.audit.usecase.ListAuditLogsQuery;
+import com.ruml.ecommerce.core.audit.usecase.LogAuditActionUseCase;
 import com.ruml.ecommerce.core.audit.usecase.impl.DefaultListAuditLogsQuery;
+import com.ruml.ecommerce.core.audit.usecase.impl.DefaultLogAuditActionUseCase;
 import com.ruml.ecommerce.core.auth.dao.RefreshTokenDao;
 import com.ruml.ecommerce.core.auth.function.PasswordHasher;
 import com.ruml.ecommerce.core.auth.function.TokenGenerator;
@@ -375,6 +378,17 @@ public class UseCaseConfiguration {
                 new DefaultListAuditLogsQuery(auditReadPort),
                 txManager,
                 true);
+    }
+
+    @Bean
+    public LogAuditActionUseCase logAuditActionUseCase(
+            AuditPort auditPort,
+            PlatformTransactionManager txManager) {
+        return txProxy(
+                LogAuditActionUseCase.class,
+                new DefaultLogAuditActionUseCase(auditPort),
+                txManager,
+                false);
     }
 
     // B2B

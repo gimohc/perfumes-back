@@ -109,7 +109,6 @@ public class ContactMessageEntity implements Entity<SupportId> {
 
     public void reply(String replyBody) {
         this.replyBody = replyBody;
-        this.replied = true;
-        this.repliedAt = Instant.now();
+        markAsReplied();
     }
 }

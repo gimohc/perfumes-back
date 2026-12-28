@@ -8,6 +8,7 @@ import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 import com.ruml.ecommerce.core.storefront.dao.OfferRepository;
 import com.ruml.ecommerce.core.storefront.entity.OfferEntity;
+import com.ruml.ecommerce.presentation.controller.shared.AuditedAdminAction;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -79,6 +80,7 @@ public class OfferController {
     @PostMapping
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "OFFER_CREATE", resource = "offer")
     @Operation(summary = "Create offer (Admin only)")
     public ResponseEntity<OfferDto> create(@Valid @RequestBody OfferRequest req) {
         OfferEntity entity = new OfferEntity(
@@ -94,6 +96,7 @@ public class OfferController {
     @PutMapping("/{id}")
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "OFFER_UPDATE", resource = "offer")
     @Operation(summary = "Update offer (Admin only)")
     public ResponseEntity<OfferDto> update(@PathVariable String id, @Valid @RequestBody OfferRequest req) {
         OfferEntity entity = repository.findById(id)
@@ -107,6 +110,7 @@ public class OfferController {
     @DeleteMapping("/{id}")
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "OFFER_DELETE", resource = "offer")
     @Operation(summary = "Delete offer (Admin only)")
     public ResponseEntity<Void> delete(@PathVariable String id) {
         if (!repository.existsById(id)) {

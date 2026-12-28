@@ -1,6 +1,7 @@
 package com.ruml.ecommerce.core.storefront.dao;
 
 import com.ruml.ecommerce.core.storefront.entity.ReviewEntity;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,4 +18,8 @@ public interface ReviewRepository extends JpaRepository<ReviewEntity, String> {
             @Param("perfumeId") String perfumeId,
             @Param("status") String status,
             Pageable pageable);
+
+    boolean existsByUserIdAndPerfumeId(String userId, String perfumeId);
+
+    List<ReviewEntity> findByPerfumeIdAndStatusIgnoreCase(String perfumeId, String status);
 }

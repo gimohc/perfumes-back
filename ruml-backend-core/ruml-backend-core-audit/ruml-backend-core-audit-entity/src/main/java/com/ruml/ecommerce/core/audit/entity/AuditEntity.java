@@ -18,11 +18,26 @@ public class AuditEntity implements Entity<AuditId> {
     @Column(name = "admin_id", nullable = false)
     private String adminId;
 
+    @Column(name = "admin_email")
+    private String adminEmail;
+
     @Column(name = "action", nullable = false)
     private String action;
 
     @Column(name = "resource", nullable = false)
     private String resource;
+
+    @Column(name = "resource_id")
+    private String resourceId;
+
+    @Column(name = "before_state", columnDefinition = "text")
+    private String beforeState;
+
+    @Column(name = "after_state", columnDefinition = "text")
+    private String afterState;
+
+    @Column(name = "ip_address", length = 128)
+    private String ipAddress;
 
     @Column(name = "timestamp", nullable = false)
     private java.time.Instant timestamp;
@@ -32,11 +47,30 @@ public class AuditEntity implements Entity<AuditId> {
     }
 
     public AuditEntity(AuditId id, String adminId, String action, String resource) {
+        this(id, adminId, null, action, resource, null, null, null, null, java.time.Instant.now());
+    }
+
+    public AuditEntity(
+            AuditId id,
+            String adminId,
+            String adminEmail,
+            String action,
+            String resource,
+            String resourceId,
+            String beforeState,
+            String afterState,
+            String ipAddress,
+            java.time.Instant timestamp) {
         this.id = id;
         this.adminId = adminId;
+        this.adminEmail = adminEmail;
         this.action = action;
         this.resource = resource;
-        this.timestamp = java.time.Instant.now();
+        this.resourceId = resourceId;
+        this.beforeState = beforeState;
+        this.afterState = afterState;
+        this.ipAddress = ipAddress;
+        this.timestamp = timestamp != null ? timestamp : java.time.Instant.now();
     }
 
     @Override
@@ -45,7 +79,12 @@ public class AuditEntity implements Entity<AuditId> {
     }
 
     public String getAdminId() { return adminId; }
+    public String getAdminEmail() { return adminEmail; }
     public String getAction() { return action; }
     public String getResource() { return resource; }
+    public String getResourceId() { return resourceId; }
+    public String getBeforeState() { return beforeState; }
+    public String getAfterState() { return afterState; }
+    public String getIpAddress() { return ipAddress; }
     public java.time.Instant getTimestamp() { return timestamp; }
 }
