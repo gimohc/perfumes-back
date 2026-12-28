@@ -6,6 +6,7 @@ import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 @jakarta.persistence.Entity
 @Table(name = "audit_logs")
@@ -41,6 +42,10 @@ public class AuditEntity implements Entity<AuditId> {
 
     @Column(name = "timestamp", nullable = false)
     private java.time.Instant timestamp;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 
     protected AuditEntity() {
         // JPA requires default constructor
@@ -87,4 +92,5 @@ public class AuditEntity implements Entity<AuditId> {
     public String getAfterState() { return afterState; }
     public String getIpAddress() { return ipAddress; }
     public java.time.Instant getTimestamp() { return timestamp; }
+    public Long getVersion() { return version; }
 }

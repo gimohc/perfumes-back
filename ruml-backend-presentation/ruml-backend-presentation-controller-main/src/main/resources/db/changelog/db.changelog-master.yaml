@@ -23,3 +23,5 @@ databaseChangeLog:
       file: db/changelog/changesets/10-reviews-user-fk.yaml
   - include:
       file: db/changelog/changesets/11-guest-orders-and-verification-expiry.yaml
+  - include:
+      file: db/changelog/changesets/12-audit-logs-version.yaml
