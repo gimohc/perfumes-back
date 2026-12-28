@@ -1,0 +1,26 @@
+databaseChangeLog:
+  - changeSet:
+      id: 11-make-orders-customer-id-nullable
+      author: antigravity
+      changes:
+        - dropNotNullConstraint:
+            tableName: orders
+            columnName: customer_id
+            columnDataType: varchar(255)
+
+  - changeSet:
+      id: 11-add-auths-verification-token-expires-at
+      author: antigravity
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: auths
+                columnName: verification_token_expires_at
+      changes:
+        - addColumn:
+            tableName: auths
+            columns:
+              - column:
+                  name: verification_token_expires_at
+                  type: timestamptz

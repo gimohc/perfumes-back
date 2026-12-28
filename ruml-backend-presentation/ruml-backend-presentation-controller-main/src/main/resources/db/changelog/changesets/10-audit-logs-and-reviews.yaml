@@ -1,7 +1,13 @@
 databaseChangeLog:
   - changeSet:
-      id: 09-expand-audit-logs-metadata
+      id: 10-expand-audit-logs-metadata
       author: antigravity
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: audit_logs
+                columnName: admin_email
       changes:
         - addColumn:
             tableName: audit_logs
@@ -35,8 +41,14 @@ databaseChangeLog:
                   name: resource
 
   - changeSet:
-      id: 09-expand-reviews-verified-buyer
+      id: 10-expand-reviews-verified-buyer
       author: antigravity
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: reviews
+                columnName: user_id
       changes:
         - addColumn:
             tableName: reviews
@@ -49,3 +61,21 @@ databaseChangeLog:
               CREATE UNIQUE INDEX IF NOT EXISTS uq_reviews_user_perfume
                 ON reviews (user_id, perfume_id)
                 WHERE user_id IS NOT NULL AND perfume_id IS NOT NULL;
+
+  - changeSet:
+      id: 10-add-reviews-user-fk
+      author: antigravity
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - foreignKeyConstraintExists:
+                foreignKeyTableName: reviews
+                foreignKeyName: fk_reviews_user
+      changes:
+        - addForeignKeyConstraint:
+            baseTableName: reviews
+            baseColumnNames: user_id
+            referencedTableName: auths
+            referencedColumnNames: id
+            constraintName: fk_reviews_user
+            onDelete: SET NULL

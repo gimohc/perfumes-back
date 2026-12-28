@@ -29,7 +29,7 @@ class PaymentControllerTest {
 
     private OrderEntity guestOrder(String id) {
         OrderItem item = new OrderItem("perfume-1", 10, new BigDecimal("15.00"));
-        return new OrderEntity(new OrderId(id), "guest:abc", List.of(item), new BigDecimal("0.16"));
+        return new OrderEntity(new OrderId(id), null, List.of(item), new BigDecimal("0.16"));
     }
 
     @Test

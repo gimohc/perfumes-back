@@ -4,7 +4,10 @@ Dear [(${name})],
 
 Welcome to Ruml Parfum. Verify your email using this link:
 [(${verificationUrl})]
+[# th:if="${hasWelcomePromo}"]
 
+Enjoy 10% OFF your first bespoke creation with your single-use welcome code: [(${welcomePromoCode})]
+[/]
 This link expires in [(${expiresHours})] hours.
 If you did not create an account, please ignore this email.
 

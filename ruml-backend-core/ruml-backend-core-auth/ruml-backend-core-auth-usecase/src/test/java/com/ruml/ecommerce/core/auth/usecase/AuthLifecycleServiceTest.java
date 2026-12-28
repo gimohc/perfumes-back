@@ -181,39 +181,69 @@ class AuthLifecycleServiceTest {
     @Test
     void verifyEmailMarksUserVerified() {
         AuthEntity user = new AuthEntity(new AuthId("u-4"), "buyer@ruml.jo", "hash", "CUSTOMER");
-        user.issueVerificationToken("ver-tok");
+        user.issueVerificationToken("ver-tok", Instant.now().plus(Duration.ofHours(24)));
         when(authPort.findByVerificationToken("ver-tok")).thenReturn(Optional.of(user));
 
         service().verifyEmail("ver-tok");
 
         assertTrue(user.isEmailVerified());
+        assertNull(user.getVerificationToken());
+        assertNull(user.getVerificationTokenExpiresAt());
         verify(authPort).save(user);
     }
 
     @Test
-    void eventDrivenRegisterAndResetPublishRedactedDomainEventsWithFifteenMinuteTtl() {
+    void verifyEmailRejectsExpiredTokenAndClearsIt() {
+        AuthEntity user = new AuthEntity(new AuthId("u-4b"), "buyer@ruml.jo", "hash", "CUSTOMER");
+        user.issueVerificationToken("ver-exp", Instant.now().minusSeconds(60));
+        when(authPort.findByVerificationToken("ver-exp")).thenReturn(Optional.of(user));
+
+        DomainException ex = assertThrows(DomainException.class, () -> service().verifyEmail("ver-exp"));
+
+        assertEquals("INVALID_TOKEN", ex.getCode());
+        assertTrue(!user.isEmailVerified());
+        assertNull(user.getVerificationToken());
+        assertNull(user.getVerificationTokenExpiresAt());
+        verify(authPort).save(user);
+    }
+
+    @Test
+    void eventDrivenRegisterPassesWelcomePromoAndPersistsTwentyFourHourExpiry() {
         when(authPort.existsByEmailIgnoreCase("ev@ruml.jo")).thenReturn(false);
         when(passwordHasher.hash("StrongPassword123!")).thenReturn("hashed-pw");
         when(authPort.save(any(AuthEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         when(tokenGenerator.generateToken(anyString(), eq("CUSTOMER"))).thenReturn("access-tok");
         when(refreshTokenService.issueRefreshToken(anyString())).thenReturn("refresh-tok");
+        when(welcomePromoIssuer.issueWelcomePromo("ev@ruml.jo", "en"))
+                .thenReturn(Optional.of("WELCOME-EV1234"));
 
-        eventDrivenService().register(
+        AuthLifecycleService svc = new AuthLifecycleService(
+                authPort, passwordHasher, tokenGenerator, refreshTokenService,
+                null, eventPublisher, welcomePromoIssuer);
+        Instant before = Instant.now();
+        AuthSessionIssue issue = svc.register(
                 new RegisterRequest("ev@ruml.jo", "StrongPassword123!", "Sara", "+962790001122"));
+
+        assertEquals("WELCOME-EV1234", issue.welcomePromoCode());
+        ArgumentCaptor<AuthEntity> authCaptor = ArgumentCaptor.forClass(AuthEntity.class);
+        verify(authPort).save(authCaptor.capture());
+        Duration verifyTtl = Duration.between(before, authCaptor.getValue().getVerificationTokenExpiresAt());
+        assertTrue(verifyTtl.toHours() >= 23 && verifyTtl.toHours() <= 25);
 
         ArgumentCaptor<Object> eventCaptor = ArgumentCaptor.forClass(Object.class);
         verify(eventPublisher).publish(eventCaptor.capture());
         EmailVerificationRequestedEvent verifyEvent = (EmailVerificationRequestedEvent) eventCaptor.getValue();
         assertEquals("ev@ruml.jo", verifyEvent.email());
         assertEquals(24, verifyEvent.expiresHours());
+        assertEquals("WELCOME-EV1234", verifyEvent.welcomePromoCode());
         assertTrue(!verifyEvent.toString().contains(verifyEvent.verificationToken()));
 
         AuthEntity user = new AuthEntity(new AuthId("u-9"), "ev@ruml.jo", "hash", "CUSTOMER");
         when(authPort.findByEmail("ev@ruml.jo")).thenReturn(Optional.of(user));
 
-        Instant before = Instant.now();
-        eventDrivenService().requestPasswordReset("ev@ruml.jo");
-        Duration ttl = Duration.between(before, user.getResetTokenExpiresAt());
+        Instant beforeReset = Instant.now();
+        svc.requestPasswordReset("ev@ruml.jo");
+        Duration ttl = Duration.between(beforeReset, user.getResetTokenExpiresAt());
         assertTrue(ttl.toMinutes() >= 14 && ttl.toMinutes() <= 16);
 
         ArgumentCaptor<Object> resetCaptor = ArgumentCaptor.forClass(Object.class);

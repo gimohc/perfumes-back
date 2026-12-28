@@ -42,6 +42,9 @@ public class AuthEntity implements Entity<AuthId> {
     @Column(name = "verification_token")
     private String verificationToken;
 
+    @Column(name = "verification_token_expires_at")
+    private Instant verificationTokenExpiresAt;
+
     @Column(name = "reset_token")
     private String resetToken;
 
@@ -106,6 +109,7 @@ public class AuthEntity implements Entity<AuthId> {
     public String getPhone() { return phone; }
     public boolean isEmailVerified() { return emailVerified; }
     public String getVerificationToken() { return verificationToken; }
+    public Instant getVerificationTokenExpiresAt() { return verificationTokenExpiresAt; }
     public String getResetToken() { return resetToken; }
     public Instant getResetTokenExpiresAt() { return resetTokenExpiresAt; }
     public Instant getCreatedAt() { return createdAt; }
@@ -132,13 +136,24 @@ public class AuthEntity implements Entity<AuthId> {
     }
 
     public void issueVerificationToken(String token) {
+        issueVerificationToken(token, Instant.now().plus(java.time.Duration.ofHours(24)));
+    }
+
+    public void issueVerificationToken(String token, Instant expiresAt) {
         this.verificationToken = token;
+        this.verificationTokenExpiresAt = expiresAt;
         this.emailVerified = false;
+    }
+
+    public void clearVerificationToken() {
+        this.verificationToken = null;
+        this.verificationTokenExpiresAt = null;
     }
 
     public void markEmailVerified() {
         this.emailVerified = true;
         this.verificationToken = null;
+        this.verificationTokenExpiresAt = null;
     }
 
     public void issueResetToken(String token, Instant expiresAt) {

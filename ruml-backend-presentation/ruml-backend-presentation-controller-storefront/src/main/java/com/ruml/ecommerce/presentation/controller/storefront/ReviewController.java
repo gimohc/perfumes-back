@@ -127,6 +127,11 @@ public class ReviewController {
     public ResponseEntity<ReviewDto> getById(@PathVariable String id) {
         ReviewEntity entity = repository.findById(id)
                 .orElseThrow(() -> new DomainException("REVIEW_NOT_FOUND", "Review not found"));
+        RequesterContext ctx = RequesterContextHolder.getContext();
+        boolean isAdmin = ctx != null && ctx.isAdmin();
+        if (!STATUS_APPROVED.equalsIgnoreCase(entity.getStatus()) && !isAdmin) {
+            throw new DomainException("REVIEW_NOT_FOUND", "Review not found");
+        }
         return ResponseEntity.ok(ReviewDto.from(entity));
     }
 
@@ -202,7 +207,7 @@ public class ReviewController {
         String userId = (ctx != null && ctx.userId() != null && !ctx.userId().isBlank()) ? ctx.userId() : null;
         String perfumeId = (rawPerfumeId == null || rawPerfumeId.isBlank()) ? null : rawPerfumeId.trim();
 
-        if (!isAdmin && userId != null && perfumeId != null && repository.existsByUserIdAndPerfumeId(userId, perfumeId)) {
+        if (userId != null && perfumeId != null && repository.existsByUserIdAndPerfumeId(userId, perfumeId)) {
             throw new DomainException("DUPLICATE_REVIEW", "You have already submitted a review for this perfume.");
         }
 
@@ -275,10 +280,15 @@ public class ReviewController {
             };
         }
         if (req.status() != null && !req.status().isBlank()) {
-            String normalized = req.status().trim().toUpperCase(Locale.ROOT);
-            if (normalized.equals("APPROVE")) return STATUS_APPROVED;
-            if (normalized.equals("REJECT")) return STATUS_REJECTED;
-            return normalized;
+            return switch (req.status().trim().toUpperCase(Locale.ROOT)) {
+                case "APPROVE", "APPROVED" -> STATUS_APPROVED;
+                case "REJECT", "REJECTED" -> STATUS_REJECTED;
+                case "PENDING_MODERATION" -> STATUS_PENDING_MODERATION;
+                default -> throw new DomainException(
+                        "INVALID_MODERATION_ACTION",
+                        "Unsupported review status: " + req.status()
+                                + " (expected PENDING_MODERATION, APPROVED, or REJECTED)");
+            };
         }
         return null;
     }
@@ -345,7 +355,7 @@ public class ReviewController {
 
     public record CreateReviewRequest(
             @Size(max = 255) String perfumeId,
-            @NotBlank @Size(max = 255) String authorName,
+            @Size(max = 255) String authorName,
             @Size(max = 255) String authorAr,
             @Size(max = 255) String governorateEn,
             @Size(max = 255) String governorateAr,

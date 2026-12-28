@@ -11,6 +11,7 @@ import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 import com.ruml.ecommerce.core.storefront.dao.PromoCodeRepository;
 import com.ruml.ecommerce.core.storefront.entity.PromoCodeEntity;
+import com.ruml.ecommerce.presentation.controller.shared.AuditedAdminAction;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -105,6 +106,7 @@ public class PromoController {
     @PostMapping("/api/admin/promos")
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "PROMO_CREATE", resource = "promo_code")
     @Operation(summary = "Create promo code (Admin only)")
     public ResponseEntity<PromoDto> create(@Valid @RequestBody PromoRequest req) {
         String normalizedCode = req.code().trim().toUpperCase(Locale.ROOT);
@@ -135,6 +137,7 @@ public class PromoController {
     @PutMapping("/api/admin/promos/{id}")
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "PROMO_UPDATE", resource = "promo_code")
     @Operation(summary = "Update promo code (Admin only)")
     public ResponseEntity<PromoDto> update(@PathVariable String id, @Valid @RequestBody PromoRequest req) {
         PromoCodeEntity entity = promoCodeRepository.findById(id)
@@ -166,6 +169,7 @@ public class PromoController {
     @DeleteMapping("/api/admin/promos/{id}")
     @Transactional
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    @AuditedAdminAction(action = "PROMO_DELETE", resource = "promo_code")
     @Operation(summary = "Delete promo code (Admin only)")
     public ResponseEntity<Void> delete(@PathVariable String id) {
         if (!promoCodeRepository.existsById(id)) {

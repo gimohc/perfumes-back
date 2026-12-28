@@ -25,8 +25,6 @@ import com.ruml.ecommerce.core.perfume.entity.ProductVariantEntity;
 import com.ruml.ecommerce.core.perfume.identity.PerfumeId;
 import com.ruml.ecommerce.core.perfume.port.PerfumePort;
 import com.ruml.ecommerce.core.perfume.port.ProductVariantPort;
-import com.ruml.ecommerce.core.shared.event.OrderConfirmedEvent;
-import com.ruml.ecommerce.core.shared.event.OrderConfirmedEvent.OrderLineSummary;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
 import com.ruml.ecommerce.core.shared.port.EventPublisherPort;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
@@ -253,32 +251,6 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
             inventoryService.reserveForOrder(order.getId().value(), sortedItems, customerId);
         }
 
-        if (eventPublisher != null && hasText(order.getCustomerEmail())) {
-            List<OrderLineSummary> lines = order.getItems().stream()
-                    .map(item -> new OrderLineSummary(
-                            resolveLineLabel(item),
-                            item.getQuantity(),
-                            item.getUnitPrice(),
-                            item.getTotalPrice()))
-                    .toList();
-            eventPublisher.publish(new OrderConfirmedEvent(
-                    order.getId().value(),
-                    order.getCustomerEmail(),
-                    order.getCustomerName(),
-                    order.getCurrency(),
-                    order.getSubtotal(),
-                    order.getDiscountAmount(),
-                    order.getShippingFee(),
-                    order.getTax(),
-                    order.getTotal(),
-                    order.getPaymentMethod(),
-                    null,
-                    order.getCliqSenderRef(),
-                    null,
-                    lines,
-                    null));
-        }
-
         OrderReadModel readModel = new OrderReadModel(
                 order.getId().value(),
                 order.getCustomerId(),
@@ -464,27 +436,11 @@ public class DefaultSubmitOrderCommand implements SubmitOrderCommand {
         return s != null && !s.isBlank();
     }
 
-    private static String resolveLineLabel(OrderItem item) {
-        if (hasText(item.getSku())) {
-            return item.getSku();
-        }
-        if (hasText(item.getPerfumeId())) {
-            return item.getPerfumeId();
-        }
-        if (hasText(item.getVariantId())) {
-            return item.getVariantId();
-        }
-        if (hasText(item.getCarFreshenerId())) {
-            return item.getCarFreshenerId();
-        }
-        return hasText(item.getOfferId()) ? item.getOfferId() : "Item";
-    }
-
     private String resolveCustomerId() {
         RequesterContext requester = RequesterContextHolder.getContext();
         if (requester != null && requester.userId() != null && !requester.userId().isBlank()) {
             return requester.userId();
         }
-        return GUEST_PREFIX + UUID.randomUUID();
+        return null;
     }
 }

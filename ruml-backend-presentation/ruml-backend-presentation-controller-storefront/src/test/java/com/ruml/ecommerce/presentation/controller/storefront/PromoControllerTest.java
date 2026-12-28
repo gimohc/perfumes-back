@@ -8,10 +8,12 @@ import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 import com.ruml.ecommerce.core.storefront.dao.PromoCodeRepository;
 import com.ruml.ecommerce.core.storefront.entity.PromoCodeEntity;
+import com.ruml.ecommerce.presentation.controller.shared.AuditedAdminAction;
 import com.ruml.ecommerce.presentation.controller.storefront.PromoController.PromoDto;
 import com.ruml.ecommerce.presentation.controller.storefront.PromoController.PromoRequest;
 import com.ruml.ecommerce.presentation.controller.storefront.PromoController.ValidatePromoRequest;
 import com.ruml.ecommerce.presentation.controller.storefront.PromoController.ValidatePromoResponse;
+import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -121,5 +123,23 @@ class PromoControllerTest {
         when(promoCodeRepository.findById("missing")).thenReturn(Optional.empty());
         assertEquals("PROMO_NOT_FOUND",
                 assertThrows(DomainException.class, () -> controller.getById("missing")).getCode());
+    }
+
+    @Test
+    void adminPromoWriteEndpointsAreAudited() throws Exception {
+        Method create = PromoController.class.getMethod("create", PromoRequest.class);
+        Method update = PromoController.class.getMethod("update", String.class, PromoRequest.class);
+        Method delete = PromoController.class.getMethod("delete", String.class);
+
+        AuditedAdminAction createAudit = create.getAnnotation(AuditedAdminAction.class);
+        AuditedAdminAction updateAudit = update.getAnnotation(AuditedAdminAction.class);
+        AuditedAdminAction deleteAudit = delete.getAnnotation(AuditedAdminAction.class);
+
+        assertEquals("PROMO_CREATE", createAudit.action());
+        assertEquals("promo_code", createAudit.resource());
+        assertEquals("PROMO_UPDATE", updateAudit.action());
+        assertEquals("promo_code", updateAudit.resource());
+        assertEquals("PROMO_DELETE", deleteAudit.action());
+        assertEquals("promo_code", deleteAudit.resource());
     }
 }

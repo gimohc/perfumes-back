@@ -105,17 +105,20 @@ class EmailNotificationIntegrationTest {
         PasswordResetRequestedEvent resetEvent = new PasswordResetRequestedEvent(
                 "user@ruml.jo", "Omar", secretReset, 15, "en");
         EmailVerificationRequestedEvent verifyEvent = new EmailVerificationRequestedEvent(
-                "user@ruml.jo", "Omar", secretVerify, 24, "ar");
+                "user@ruml.jo", "Omar", secretVerify, 24, "ar", "WELCOME-OMAR10");
+        EmailVerificationRequestedEvent verifyEnEvent = new EmailVerificationRequestedEvent(
+                "user2@ruml.jo", "Sara", secretVerify, 24, "en", "WELCOME-SARA10");
 
         assertFalse(resetEvent.toString().contains(secretReset));
         assertFalse(verifyEvent.toString().contains(secretVerify));
 
         listener.onPasswordResetRequested(resetEvent);
         listener.onEmailVerificationRequested(verifyEvent);
+        listener.onEmailVerificationRequested(verifyEnEvent);
 
-        assertTrue(greenMail.waitForIncomingEmail(3000, 2));
+        assertTrue(greenMail.waitForIncomingEmail(3000, 3));
         MimeMessage[] messages = greenMail.getReceivedMessages();
-        assertEquals(2, messages.length);
+        assertEquals(3, messages.length);
 
         String resetRaw = decodedWholeMessage(messages[0]);
         assertTrue(resetRaw.contains("https://rumlparfum.jo/reset-password?token=" + secretReset));
@@ -125,7 +128,12 @@ class EmailNotificationIntegrationTest {
 
         String verifyRaw = decodedWholeMessage(messages[1]);
         assertTrue(verifyRaw.contains("https://rumlparfum.jo/verify-email?token=" + secretVerify));
+        assertTrue(verifyRaw.contains("WELCOME-OMAR10"));
         assertTrue(verifyRaw.contains("dir=\"rtl\""));
+
+        String verifyEnRaw = decodedWholeMessage(messages[2]);
+        assertTrue(verifyEnRaw.contains("WELCOME-SARA10"));
+        assertTrue(verifyEnRaw.contains("dir=\"ltr\""));
     }
 
     @Test

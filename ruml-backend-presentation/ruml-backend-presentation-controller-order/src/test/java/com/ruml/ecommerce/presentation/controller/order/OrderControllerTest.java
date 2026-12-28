@@ -6,7 +6,6 @@ import com.ruml.ecommerce.core.order.factory.request.GetOrderByIdRequest;
 import com.ruml.ecommerce.core.order.factory.request.SubmitOrderRequest;
 import com.ruml.ecommerce.core.order.factory.request.SubmitOrderRequest.CartItemRequest;
 import com.ruml.ecommerce.core.order.factory.response.OrderResponse;
-import com.ruml.ecommerce.core.order.usecase.DefaultSubmitOrderCommand;
 import com.ruml.ecommerce.core.order.usecase.GetOrderByIdQuery;
 import com.ruml.ecommerce.core.order.usecase.ListOrdersQuery;
 import com.ruml.ecommerce.core.order.usecase.SubmitOrderCommand;
@@ -28,9 +27,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -81,8 +79,7 @@ class OrderControllerTest {
         controller.submitOrder(new SubmitOrderRequest("victim-b", List.of(new CartItemRequest("p-1", 1))));
         verify(submitOrderCommand, org.mockito.Mockito.times(2)).execute(captor.capture());
         String guestCustomerId = captor.getValue().customerId();
-        assertNotEquals("victim-b", guestCustomerId);
-        assertTrue(guestCustomerId.startsWith(DefaultSubmitOrderCommand.GUEST_PREFIX));
+        assertNull(guestCustomerId);
     }
 
     @Test
@@ -104,5 +101,20 @@ class OrderControllerTest {
 
         RequesterContextHolder.setContext(new RequesterContext("super-1", Set.of("ROLE_SUPER_ADMIN"), Locale.ENGLISH));
         assertEquals(HttpStatus.OK, controller.getOrderById("order-99").getStatusCode());
+
+        OrderReadModel guestOrder = new OrderReadModel(
+                "order-guest", null, OrderStatus.PENDING_PAYMENT, List.of(),
+                BigDecimal.TEN, BigDecimal.ONE, new BigDecimal("11"));
+        when(getOrderByIdQuery.execute(new GetOrderByIdRequest("order-guest")))
+                .thenReturn(new OrderResponse(guestOrder));
+
+        RequesterContextHolder.clearContext();
+        assertEquals(HttpStatus.UNAUTHORIZED, controller.getOrderById("order-guest").getStatusCode());
+
+        RequesterContextHolder.setContext(new RequesterContext("buyer-a", Set.of("ROLE_CUSTOMER"), Locale.ENGLISH));
+        assertEquals(HttpStatus.FORBIDDEN, controller.getOrderById("order-guest").getStatusCode());
+
+        RequesterContextHolder.setContext(new RequesterContext("admin-1", Set.of("ROLE_ADMIN"), Locale.ENGLISH));
+        assertEquals(HttpStatus.OK, controller.getOrderById("order-guest").getStatusCode());
     }
 }

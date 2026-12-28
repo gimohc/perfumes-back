@@ -115,7 +115,9 @@ public class AuthLifecycleService {
                 trimToNull(request.phone())
         );
         String verificationToken = generateOpaqueToken();
-        auth.issueVerificationToken(verificationToken);
+        auth.issueVerificationToken(
+                verificationToken,
+                Instant.now().plus(Duration.ofHours(VERIFICATION_TOKEN_HOURS)));
         AuthEntity saved = authPort.save(auth);
         String welcomePromoCode = null;
         if (welcomePromoIssuer != null) {
@@ -133,7 +135,8 @@ public class AuthLifecycleService {
                     saved.getName(),
                     verificationToken,
                     VERIFICATION_TOKEN_HOURS,
-                    null));
+                    null,
+                    welcomePromoCode));
         } else if (emailSender != null) {
             String emailBody = "Welcome to Ruml Parfum. Verify your email using this token: " + verificationToken;
             if (welcomePromoCode != null) {
@@ -208,6 +211,12 @@ public class AuthLifecycleService {
     public void verifyEmail(String token) {
         AuthEntity auth = authPort.findByVerificationToken(token)
                 .orElseThrow(() -> new DomainException("INVALID_TOKEN", "Invalid verification token"));
+        if (auth.getVerificationTokenExpiresAt() == null
+                || auth.getVerificationTokenExpiresAt().isBefore(Instant.now())) {
+            auth.clearVerificationToken();
+            authPort.save(auth);
+            throw new DomainException("INVALID_TOKEN", "Verification token has expired");
+        }
         auth.markEmailVerified();
         authPort.save(auth);
     }
