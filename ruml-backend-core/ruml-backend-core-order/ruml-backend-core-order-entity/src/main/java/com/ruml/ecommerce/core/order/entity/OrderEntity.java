@@ -92,7 +92,7 @@ public class OrderEntity implements Entity<OrderId> {
     @AttributeOverride(name = "value", column = @Column(name = "id"))
     private OrderId id;
 
-    @Column(name = "customer_id", nullable = false)
+    @Column(name = "customer_id")
     private String customerId;
 
     @Enumerated(EnumType.STRING)
@@ -204,7 +204,7 @@ public class OrderEntity implements Entity<OrderId> {
         if (id == null) {
             throw new IllegalArgumentException("Order ID must not be null");
         }
-        if (customerId == null || customerId.isBlank()) {
+        if (customerId != null && customerId.isBlank()) {
             throw new IllegalArgumentException("Customer ID must not be blank");
         }
         if (items == null || items.isEmpty()) {

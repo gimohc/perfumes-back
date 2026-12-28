@@ -95,7 +95,11 @@ public class SmtpEmailSender implements EmailSender {
                 }
                 log.warn("email.retry attempt={}/{} delayMs={} subject='{}' errorType={} error='{}'",
                         attempt, maxRetries, delayMs, subject, ex.getClass().getSimpleName(), safeMessage(ex));
-                sleepQuietly(delayMs);
+                if (!sleepQuietly(delayMs)) {
+                    log.warn("email.aborted reason=interrupted attempt={}/{} subject='{}'",
+                            attempt, maxRetries, subject);
+                    return;
+                }
                 delayMs = Math.min(delayMs * 2L, 30_000L);
             }
         }
@@ -149,14 +153,16 @@ public class SmtpEmailSender implements EmailSender {
         return msg.replace("\r", " ").replace("\n", " ");
     }
 
-    private static void sleepQuietly(long delayMs) {
+    private static boolean sleepQuietly(long delayMs) {
         if (delayMs <= 0L) {
-            return;
+            return !Thread.currentThread().isInterrupted();
         }
         try {
             Thread.sleep(delayMs);
+            return true;
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
+            return false;
         }
     }
 }

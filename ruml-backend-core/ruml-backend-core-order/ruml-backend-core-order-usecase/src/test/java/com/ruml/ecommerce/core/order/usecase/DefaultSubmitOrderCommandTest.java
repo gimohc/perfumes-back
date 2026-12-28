@@ -20,6 +20,7 @@ import com.ruml.ecommerce.core.perfume.identity.PerfumeId;
 import com.ruml.ecommerce.core.perfume.port.PerfumePort;
 import com.ruml.ecommerce.core.perfume.port.ProductVariantPort;
 import com.ruml.ecommerce.core.shared.exception.DomainException;
+import com.ruml.ecommerce.core.shared.port.EventPublisherPort;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 import java.math.BigDecimal;
@@ -37,6 +38,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -64,6 +66,9 @@ class DefaultSubmitOrderCommandTest {
 
     @Mock
     private InventoryService inventoryService;
+
+    @Mock
+    private EventPublisherPort eventPublisher;
 
     @AfterEach
     void tearDown() {
@@ -199,17 +204,40 @@ class DefaultSubmitOrderCommandTest {
     }
 
     @Test
-    void marksGuestOrderWhenUnauthenticatedAndIgnoresTamperedCustomerId() {
+    void marksGuestOrderWithNullCustomerIdAndIgnoresTamperedCustomerId() {
         PerfumeId perfumeId = new PerfumeId("perfume-uuid-0002");
         PerfumeEntity perfume = new PerfumeEntity(
                 perfumeId, "Nour", new BigDecimal("120.00"), null, null, null, 10);
         when(perfumePort.findById(perfumeId)).thenReturn(Optional.of(perfume));
 
-        OrderResponse response = command().execute(
-                new SubmitOrderRequest("victim-user", List.of(new CartItemRequest("perfume-uuid-0002", 1))));
+        PricingCalculationService pricingService = new PricingCalculationService(perfumePort, variantPort, catalogPort);
+        DefaultSubmitOrderCommand cmd = new DefaultSubmitOrderCommand(
+                orderPort, perfumePort, variantPort, catalogPort, inventoryService, pricingService, null, eventPublisher);
 
-        assertNotEquals("victim-user", response.order().customerId());
-        assertTrue(response.order().customerId().startsWith(DefaultSubmitOrderCommand.GUEST_PREFIX));
+        OrderResponse response = cmd.execute(new SubmitOrderRequest(
+                "victim-user",
+                List.of(new CartItemRequest("perfume-uuid-0002", 1)),
+                "JO",
+                "Amman",
+                "Amman",
+                "Rainbow St",
+                "Guest Buyer",
+                "guest@example.com",
+                "+962790000000",
+                null,
+                "JOD"));
+
+        ArgumentCaptor<OrderEntity> captor = ArgumentCaptor.forClass(OrderEntity.class);
+        verify(orderPort).saveAndFlush(captor.capture());
+        OrderEntity saved = captor.getValue();
+
+        assertNull(response.order().customerId());
+        assertNull(saved.getCustomerId());
+        assertNotEquals("victim-user", saved.getCustomerId());
+        assertEquals("Guest Buyer", saved.getCustomerName());
+        assertEquals("guest@example.com", saved.getCustomerEmail());
+        assertEquals("+962790000000", saved.getCustomerPhone());
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test

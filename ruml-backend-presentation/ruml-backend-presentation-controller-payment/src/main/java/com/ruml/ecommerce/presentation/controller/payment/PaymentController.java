@@ -198,7 +198,7 @@ public class PaymentController {
 
     private void enforceOrderAccess(OrderEntity order) {
         String customerId = order.getCustomerId();
-        if (customerId != null && customerId.startsWith("guest:")) {
+        if (customerId == null || customerId.startsWith("guest:")) {
             return;
         }
         RequesterContext requester = RequesterContextHolder.getContext();

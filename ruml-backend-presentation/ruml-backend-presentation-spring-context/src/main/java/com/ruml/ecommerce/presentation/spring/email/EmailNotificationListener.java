@@ -157,6 +157,9 @@ public class EmailNotificationListener {
         vars.put("name", defaultName(event.name(), lang));
         vars.put("verificationUrl", verificationUrl);
         vars.put("expiresHours", event.expiresHours());
+        boolean hasWelcomePromo = event.welcomePromoCode() != null && !event.welcomePromoCode().isBlank();
+        vars.put("hasWelcomePromo", hasWelcomePromo);
+        vars.put("welcomePromoCode", hasWelcomePromo ? event.welcomePromoCode().trim() : null);
 
         String subject = "ar".equals(lang)
                 ? "تأكيد بريدك الإلكتروني - رمل للعطور"

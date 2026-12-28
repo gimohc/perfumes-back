@@ -88,6 +88,23 @@ class SmtpEmailSenderTest {
     }
 
     @Test
+    void abortsRetryLoopImmediatelyWhenInterruptedDuringBackoff() {
+        when(mailSender.createMimeMessage()).thenAnswer(inv -> new MimeMessage((Session) null));
+        doThrow(new MailSendException("SMTP timeout")).when(mailSender).send(any(MimeMessage.class));
+
+        SmtpEmailSender sender = new SmtpEmailSender(mailSender, "concierge@rumlparfum.jo", 5, 50L);
+
+        Thread.currentThread().interrupt();
+        try {
+            assertDoesNotThrow(() -> sender.sendEmail("buyer@ruml.jo", "Interrupt Test", "Body"));
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+        verify(mailSender, times(1)).send(any(MimeMessage.class));
+    }
+
+    @Test
     void exhaustsRetriesWithoutThrowingToCaller() {
         when(mailSender.createMimeMessage()).thenAnswer(inv -> new MimeMessage((Session) null));
         doThrow(new MailSendException("SMTP down"))

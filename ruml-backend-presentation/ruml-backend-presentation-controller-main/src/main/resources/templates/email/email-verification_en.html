@@ -11,6 +11,10 @@
       <p style="margin:24px 0;text-align:center;">
         <a th:href="${verificationUrl}" style="display:inline-block;padding:12px 28px;background:#1a1816;color:#d4b47c;text-decoration:none;font-weight:bold;">Verify Email</a>
       </p>
+      <div th:if="${hasWelcomePromo}" style="margin:20px 0;padding:14px 18px;background:#f7f5f0;border:1px solid #d4b47c;text-align:center;">
+        <p style="margin:0 0 6px;font-size:13px;color:#1f1d1a;">Enjoy 10% OFF your first bespoke creation with your single-use welcome code:</p>
+        <p style="margin:0;font-family:monospace;font-size:16px;font-weight:bold;letter-spacing:2px;color:#1a1816;" th:text="${welcomePromoCode}">WELCOME-CODE</p>
+      </div>
       <p style="font-size:12px;color:#666;">This link expires in <span th:text="${expiresHours}">24</span> hours. If you did not create an account, you may ignore this message.</p>
       <p style="font-size:12px;color:#777;word-break:break-all;" th:text="${verificationUrl}">https://rumlparfum.jo/verify-email</p>
       <p style="margin:24px 0 0;font-size:12px;color:#777;">With warm regards,<br/>Ruml Parfum Concierge</p>

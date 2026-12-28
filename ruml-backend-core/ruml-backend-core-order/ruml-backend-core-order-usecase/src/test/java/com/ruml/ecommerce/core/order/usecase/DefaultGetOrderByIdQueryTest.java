@@ -87,5 +87,19 @@ class DefaultGetOrderByIdQueryTest {
         DomainException forbidden = assertThrows(DomainException.class,
                 () -> query.execute(new GetOrderByIdRequest("guest-order-1")));
         assertEquals("FORBIDDEN", forbidden.getCode());
+
+        OrderId nullGuestId = new OrderId("guest-order-null");
+        OrderReadModel nullGuestOrder = new OrderReadModel(
+                "guest-order-null", null, OrderStatus.PENDING_PAYMENT, List.of(),
+                BigDecimal.TEN, BigDecimal.ONE, new BigDecimal("11"));
+        when(orderReadPort.findById(nullGuestId)).thenReturn(Optional.of(nullGuestOrder));
+
+        RequesterContextHolder.setContext(new RequesterContext("buyer-a", Set.of("ROLE_CUSTOMER"), Locale.ENGLISH));
+        DomainException forbiddenNull = assertThrows(DomainException.class,
+                () -> query.execute(new GetOrderByIdRequest("guest-order-null")));
+        assertEquals("FORBIDDEN", forbiddenNull.getCode());
+
+        RequesterContextHolder.setContext(new RequesterContext("admin-1", Set.of("ROLE_ADMIN"), Locale.ENGLISH));
+        assertEquals("guest-order-null", query.execute(new GetOrderByIdRequest("guest-order-null")).order().orderId());
     }
 }

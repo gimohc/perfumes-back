@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class OrderItemAndEntityTest {
@@ -80,5 +81,14 @@ class OrderItemAndEntityTest {
         assertEquals(0, new BigDecimal("100.00").compareTo(order.getSubtotal()));
         assertEquals(0, new BigDecimal("15.00").compareTo(order.getTax()));
         assertEquals(0, new BigDecimal("115.00").compareTo(order.getTotal()));
+
+        OrderEntity guestOrder = new OrderEntity(
+                new OrderId("o-guest"), null, List.of(new OrderItem("p-1", 1, new BigDecimal("50.00"))),
+                "JOD", BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("0.16"), false,
+                "JO", "Amman", "Amman", "123 St", "Guest", "guest@example.com", "+962790000001");
+        assertNull(guestOrder.getCustomerId());
+        assertEquals("Guest", guestOrder.getCustomerName());
+        assertEquals("guest@example.com", guestOrder.getCustomerEmail());
+        assertEquals("+962790000001", guestOrder.getCustomerPhone());
     }
 }

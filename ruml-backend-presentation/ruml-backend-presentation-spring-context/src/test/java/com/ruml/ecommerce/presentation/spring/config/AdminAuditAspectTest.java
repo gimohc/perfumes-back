@@ -6,14 +6,17 @@ import com.ruml.ecommerce.core.audit.usecase.LogAuditActionUseCase;
 import com.ruml.ecommerce.core.auth.entity.AuthEntity;
 import com.ruml.ecommerce.core.auth.identity.AuthId;
 import com.ruml.ecommerce.core.auth.port.AuthPort;
+import com.ruml.ecommerce.core.perfume.entity.ProductVariantEntity;
+import com.ruml.ecommerce.core.perfume.port.ProductVariantPort;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContext;
 import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 import com.ruml.ecommerce.presentation.controller.shared.AuditedAdminAction;
 import java.lang.reflect.Method;
+import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
-import org.aspectj.lang.JoinPoint;
+import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.reflect.MethodSignature;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +33,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -46,6 +50,9 @@ class AdminAuditAspectTest {
     @Mock
     private AuthPort authPort;
 
+    @Mock
+    private ProductVariantPort variantPort;
+
     @AfterEach
     void tearDown() {
         RequesterContextHolder.clearContext();
@@ -53,10 +60,15 @@ class AdminAuditAspectTest {
     }
 
     @Test
-    void recordsAuditEntryWithAdminEmailResourceIdAndIp() throws Exception {
+    void recordsAuditEntryWithPreMutationStateAdminEmailResourceIdAndIp() throws Throwable {
         RequesterContextHolder.setContext(new RequesterContext("admin-1", Set.of("ROLE_ADMIN"), Locale.ENGLISH));
         AuthEntity admin = new AuthEntity(new AuthId("admin-1"), "owner@ruml.jo", "hash", "ADMIN");
         when(authPort.findById(new AuthId("admin-1"))).thenReturn(Optional.of(admin));
+
+        ProductVariantEntity preVariant = new ProductVariantEntity(
+                "var-1", "perfume-1", "50ml_amber", "RUML-OUD-50",
+                50, new BigDecimal("65.00"), 12, 2, 5, true);
+        when(variantPort.findById("var-1")).thenReturn(Optional.of(preVariant));
 
         MockHttpServletRequest httpReq = new MockHttpServletRequest("POST", "/api/admin/inventory/var-1/adjust");
         httpReq.addHeader("X-Forwarded-For", "198.51.100.7, 10.0.0.1");
@@ -67,12 +79,15 @@ class AdminAuditAspectTest {
         MethodSignature sig = mock(MethodSignature.class);
         when(sig.getMethod()).thenReturn(method);
 
-        JoinPoint jp = mock(JoinPoint.class);
-        when(jp.getSignature()).thenReturn(sig);
-        when(jp.getArgs()).thenReturn(new Object[]{"var-1", new DummyPayload(10, "Restock")});
+        ProceedingJoinPoint pjp = mock(ProceedingJoinPoint.class);
+        when(pjp.getSignature()).thenReturn(sig);
+        when(pjp.getArgs()).thenReturn(new Object[]{"var-1", new DummyPayload(10, "Restock")});
+        when(pjp.proceed()).thenReturn(ResponseEntity.ok(new DummyPayload(10, "Restock")));
 
-        AdminAuditAspect aspect = new AdminAuditAspect(logAuditActionUseCase, authPort, new ObjectMapper());
-        aspect.recordAuditLog(jp, audited, ResponseEntity.ok(new DummyPayload(10, "Restock")));
+        AdminAuditAspect aspect = new AdminAuditAspect(
+                logAuditActionUseCase, authPort, new ObjectMapper(),
+                null, null, variantPort, null, null, null);
+        aspect.aroundAuditedAction(pjp, audited);
 
         ArgumentCaptor<LogAuditActionRequest> captor = ArgumentCaptor.forClass(LogAuditActionRequest.class);
         verify(logAuditActionUseCase).execute(captor.capture());
@@ -84,19 +99,46 @@ class AdminAuditAspectTest {
         assertEquals("variant", captured.resource());
         assertEquals("var-1", captured.resourceId());
         assertEquals("198.51.100.7", captured.ipAddress());
-        assertEquals("POST /api/admin/inventory/var-1/adjust", captured.beforeState());
+        assertTrue(captured.beforeState().contains("\"sku\":\"RUML-OUD-50\""));
+        assertTrue(captured.beforeState().contains("\"stockQuantity\":12"));
+        assertFalse(captured.beforeState().contains("POST /api/admin/inventory/var-1/adjust"));
         assertTrue(captured.afterState().contains("Restock"));
         assertFalse(captured.afterState().isBlank());
     }
 
     @Test
-    void skipsLoggingWhenUnauthenticated() throws Exception {
-        Method method = DummyAdminEndpoint.class.getMethod("adjust", String.class, DummyPayload.class);
+    void leavesBeforeStateNullForCreateActions() throws Throwable {
+        RequesterContextHolder.setContext(new RequesterContext("admin-1", Set.of("ROLE_ADMIN"), Locale.ENGLISH));
+        AuthEntity admin = new AuthEntity(new AuthId("admin-1"), "owner@ruml.jo", "hash", "ADMIN");
+        when(authPort.findById(new AuthId("admin-1"))).thenReturn(Optional.of(admin));
+
+        Method method = DummyAdminEndpoint.class.getMethod("create", DummyPayload.class);
         AuditedAdminAction audited = method.getAnnotation(AuditedAdminAction.class);
-        JoinPoint jp = mock(JoinPoint.class);
+        MethodSignature sig = mock(MethodSignature.class);
+        when(sig.getMethod()).thenReturn(method);
+
+        ProceedingJoinPoint pjp = mock(ProceedingJoinPoint.class);
+        when(pjp.getSignature()).thenReturn(sig);
+        when(pjp.getArgs()).thenReturn(new Object[]{new DummyPayload(5, "New item")});
+        when(pjp.proceed()).thenReturn(ResponseEntity.ok(new DummyPayload(5, "New item")));
 
         AdminAuditAspect aspect = new AdminAuditAspect(logAuditActionUseCase, authPort, new ObjectMapper());
-        aspect.recordAuditLog(jp, audited, null);
+        aspect.aroundAuditedAction(pjp, audited);
+
+        ArgumentCaptor<LogAuditActionRequest> captor = ArgumentCaptor.forClass(LogAuditActionRequest.class);
+        verify(logAuditActionUseCase).execute(captor.capture());
+        assertNull(captor.getValue().beforeState());
+    }
+
+    @Test
+    void skipsLoggingWhenUnauthenticated() throws Throwable {
+        Method method = DummyAdminEndpoint.class.getMethod("adjust", String.class, DummyPayload.class);
+        AuditedAdminAction audited = method.getAnnotation(AuditedAdminAction.class);
+        ProceedingJoinPoint pjp = mock(ProceedingJoinPoint.class);
+        when(pjp.proceed()).thenReturn(null);
+
+        AdminAuditAspect aspect = new AdminAuditAspect(logAuditActionUseCase, authPort, new ObjectMapper());
+        aspect.aroundAuditedAction(pjp, audited);
 
         verify(logAuditActionUseCase, never()).execute(any());
     }
@@ -108,6 +150,11 @@ class AdminAuditAspectTest {
         public ResponseEntity<DummyPayload> adjust(
                 @PathVariable String variantId,
                 @RequestBody DummyPayload payload) {
+            return ResponseEntity.ok(payload);
+        }
+
+        @AuditedAdminAction(action = "PROMO_CREATE", resource = "promo_code")
+        public ResponseEntity<DummyPayload> create(@RequestBody DummyPayload payload) {
             return ResponseEntity.ok(payload);
         }
     }

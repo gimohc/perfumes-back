@@ -32,7 +32,6 @@ import com.ruml.ecommerce.core.shared.usecase.context.RequesterContextHolder;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
-import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 
 @RestController
@@ -73,7 +72,7 @@ public class OrderController {
         RequesterContext requester = RequesterContextHolder.getContext();
         String resolvedCustomerId = (requester != null && requester.userId() != null && !requester.userId().isBlank())
                 ? requester.userId()
-                : DefaultSubmitOrderCommand.GUEST_PREFIX + UUID.randomUUID();
+                : null;
         SubmitOrderRequest sanitizedRequest = new SubmitOrderRequest(
                 resolvedCustomerId,
                 request.items(),

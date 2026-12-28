@@ -1,6 +1,8 @@
 package com.ruml.ecommerce.presentation.controller.storefront;
 
 import com.ruml.ecommerce.core.auth.dao.jpa.AuthRepository;
+import com.ruml.ecommerce.core.auth.entity.AuthEntity;
+import com.ruml.ecommerce.core.auth.identity.AuthId;
 import com.ruml.ecommerce.core.order.dao.jpa.OrderRepository;
 import com.ruml.ecommerce.core.order.entity.OrderEntity;
 import com.ruml.ecommerce.core.order.entity.OrderItem;
@@ -196,5 +198,67 @@ class ReviewControllerTest {
 
         DomainException ex = assertThrows(DomainException.class, () -> controller().getById("missing"));
         assertEquals("REVIEW_NOT_FOUND", ex.getCode());
+    }
+
+    @Test
+    void getByIdHidesPendingAndRejectedReviewsFromNonAdmins() {
+        ReviewEntity pending = new ReviewEntity(
+                "r-pend", "p-1", "buyer-1", "Omar", null, "Amman", null, 4,
+                "Pending text", null, null, false, "PENDING_MODERATION");
+        ReviewEntity rejected = new ReviewEntity(
+                "r-rej", "p-1", "buyer-2", "Lina", null, "Amman", null, 1,
+                "Rejected text", null, null, false, "REJECTED");
+        ReviewEntity approved = new ReviewEntity(
+                "r-app", "p-1", "buyer-3", "Noor", null, "Amman", null, 5,
+                "Approved text", null, null, true, "APPROVED");
+
+        when(repository.findById("r-pend")).thenReturn(Optional.of(pending));
+        when(repository.findById("r-rej")).thenReturn(Optional.of(rejected));
+        when(repository.findById("r-app")).thenReturn(Optional.of(approved));
+
+        assertEquals("REVIEW_NOT_FOUND",
+                assertThrows(DomainException.class, () -> controller().getById("r-pend")).getCode());
+        assertEquals("REVIEW_NOT_FOUND",
+                assertThrows(DomainException.class, () -> controller().getById("r-rej")).getCode());
+        assertEquals(HttpStatus.OK, controller().getById("r-app").getStatusCode());
+
+        RequesterContextHolder.setContext(new RequesterContext("admin-1", Set.of("ROLE_ADMIN"), Locale.ENGLISH));
+        assertEquals(HttpStatus.OK, controller().getById("r-pend").getStatusCode());
+        assertEquals(HttpStatus.OK, controller().getById("r-rej").getStatusCode());
+    }
+
+    @Test
+    void adminModerateRejectsInvalidStatusString() {
+        ReviewEntity pending = new ReviewEntity(
+                "r-2", "p-1", "buyer-2", "Omar", null, "Irbid", null, 4,
+                "Good longevity", null, null, true, "PENDING_MODERATION");
+        when(repository.findById("r-2")).thenReturn(Optional.of(pending));
+
+        DomainException ex = assertThrows(DomainException.class, () -> controller().moderate(
+                "r-2", new ModerateReviewRequest(null, "BOGUS_STATUS", null, null, null, null)));
+        assertEquals("INVALID_MODERATION_ACTION", ex.getCode());
+    }
+
+    @Test
+    void adminDuplicateReviewThrowsConflictAndBlankAuthorNameFallsBackToProfile() {
+        RequesterContextHolder.setContext(new RequesterContext("admin-1", Set.of("ROLE_ADMIN"), Locale.ENGLISH));
+        when(repository.existsByUserIdAndPerfumeId("admin-1", "p-1")).thenReturn(true);
+
+        CreateReviewRequest dupReq = new CreateReviewRequest(
+                "p-1", null, null, "Amman", null, 5, "Dup", null, null, true, "APPROVED");
+        assertEquals("DUPLICATE_REVIEW",
+                assertThrows(DomainException.class, () -> controller().create(dupReq)).getCode());
+
+        RequesterContextHolder.setContext(new RequesterContext("buyer-7", Set.of("ROLE_CUSTOMER"), Locale.ENGLISH));
+        when(repository.existsByUserIdAndPerfumeId("buyer-7", "p-2")).thenReturn(false);
+        when(orderRepository.findByCustomerIdOrderByCreatedAtDesc("buyer-7")).thenReturn(List.of());
+        when(authRepository.findById(new AuthId("buyer-7")))
+                .thenReturn(Optional.of(new AuthEntity(new AuthId("buyer-7"), "b7@ruml.jo", "hash", "CUSTOMER", "Layla Hassan", null)));
+        when(repository.save(any(ReviewEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CreateReviewRequest blankAuthor = new CreateReviewRequest(
+                "p-2", "  ", null, "Amman", null, 5, "Lovely", null, null, false, null);
+        ResponseEntity<ReviewDto> created = controller().create(blankAuthor);
+        assertEquals("Layla Hassan", created.getBody().authorName());
     }
 }
