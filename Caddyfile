@@ -1,0 +1,17 @@
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Route API & health checks to Spring Boot backend (keeps HttpOnly cookies first-party)
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+
+	handle /actuator/health {
+		reverse_proxy backend:8080
+	}
+
+	# Route storefront & /admin SSR to Next.js frontend
+	handle {
+		reverse_proxy frontend:3000
+	}
+}
